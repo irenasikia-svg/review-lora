@@ -10,7 +10,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 for sub in ("cdt503", "scripts", "cdt503/scripts"):
     sys.path.insert(0, os.path.join(ROOT, sub))
 
-from offline_guide import LINES, PALETTE, POSE_FOR, POSES, SPRITES, guide_html, sprite_svg  # noqa: E402
+from offline_guide import (GESTURES, GUIDE_CSS, LINES, MOUTH_OPEN, PALETTE, POSE_FOR, POSES, SPRITES,  # noqa: E402
+                           guide_html, sprite_data, sprite_svg)
 
 KEYS = {"hero", "how", "results", "try", "scan", "base_bad", "base_ok", "lora_ok", "lora_none", "report", "bye"}
 
@@ -38,10 +39,29 @@ def test_every_line_has_a_pose_and_no_dashes():
         assert not any(x in v for x in ("—", "--", ";", "；")), k
 
 
-def test_guide_html_has_every_pose_once():
+def test_guide_html_is_canvas_and_bubble():
     h = guide_html()
-    assert all(h.count(f'data-pose="{p}"') == 1 for p in POSES)
-    assert 'id="rl-guide-say"' in h and 'aria-live="polite"' in h
+    assert h.count('<canvas id="rl-dot"') == 1 and h.count('id="rl-guide-say"') == 1 and 'aria-live="polite"' in h
+    assert "<button" not in h  # 覆盖层上不放任何可点的东西（评审 Critical 1）
+    css = GUIDE_CSS.replace(" ", "")
+    assert "#rl-dot{" in css and "pointer-events:none" in css.split("#rl-dot{")[1].split("}")[0]
+
+
+def test_every_pose_has_a_gesture_loop():
+    for pose in set(POSE_FOR.values()):
+        assert GESTURES[pose] and all(f in POSES for f in GESTURES[pose]), pose
+
+
+def test_mouth_cells_are_on_the_face_in_every_pose():
+    for pose in POSES:
+        for r, c in MOUTH_OPEN:
+            assert SPRITES[pose][r][c] in "WK", (pose, r, c)
+
+
+def test_sprite_data_has_everything_the_canvas_needs():
+    d = sprite_data()
+    assert set(d) == {"sprites", "palette", "gestures", "mouth", "lines", "pose_for"}
+    assert d["lines"] == LINES and d["sprites"]["idle"] == SPRITES["idle"]
 
 
 def test_replay_lines_do_not_overclaim():

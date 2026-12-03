@@ -58,7 +58,7 @@ def test_guide_follows_scroll(browser, page_url):
     page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800})
     page.locator("#od-report").scroll_into_view_if_needed()
     _wait_say(page, "report")
-    assert "away" not in page.get_attribute("#rl-guide", "class")
+    assert page.evaluate("rlGuide.state().key") == "report"
     assert not errors, errors
 
 
@@ -101,7 +101,8 @@ def test_phone_no_horizontal_scroll(browser, page_url):
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     page.evaluate("document.querySelector('.od-pills').scrollIntoView({block: 'center'})")
     page.wait_for_timeout(600)
-    g = page.locator("#rl-guide").bounding_box()
+    st = page.evaluate("rlGuide.state()")
+    g = {"x": st["x"], "y": st["y"], "width": st["size"], "height": st["size"]}
     for b in page.locator(".od-pills button").all():
         r = b.bounding_box()
         overlap = not (r["x"] + r["width"] <= g["x"] or g["x"] + g["width"] <= r["x"] or
@@ -118,9 +119,9 @@ def test_bubble_steps_aside_then_comes_back(browser, page_url):
     _wait_say(page, "report")
     page.wait_for_function("getComputedStyle(document.getElementById('rl-guide-say')).visibility === 'hidden'",
                            timeout=9000)
-    page.locator(".rl-guide-bot").click()
+    page.locator("#try").scroll_into_view_if_needed()  # 下一句台词时气泡重新出现
     page.wait_for_function("getComputedStyle(document.getElementById('rl-guide-say')).visibility === 'visible'",
-                           timeout=2000)
+                           timeout=4000)
     assert not errors, errors
 
 
@@ -139,9 +140,92 @@ def test_faded_bubble_does_not_block_taps(browser, page_url):
     page = _open(browser, page_url, errors, viewport={"width": 375, "height": 812}, is_mobile=True)
     page.evaluate("document.querySelector('.od-pills').scrollIntoView({block: 'end'})")
     page.wait_for_timeout(6500)  # 等气泡让开
-    for b in page.locator(".od-pills button").all():
+    for b in page.locator(".od-pills").first.locator("button").all():  # 演示区的示例按钮（报告按钮这时在屏幕外）
         r = b.bounding_box()
         hit = page.evaluate("([x, y]) => { const e = document.elementFromPoint(x, y); return e && e.closest('.od-pills') !== null; }",
                             [r["x"] + r["width"] / 2, r["y"] + r["height"] / 2])
         assert hit, b.inner_text()
+    assert not errors, errors
+
+
+def _vw(page):
+    return page.evaluate("document.documentElement.clientWidth")
+
+
+def test_canvas_is_top_layer_and_click_through(browser, page_url):
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800})
+    info = page.evaluate("""() => { const c = document.getElementById('rl-dot'), s = getComputedStyle(c);
+        return [s.position, s.pointerEvents, +s.zIndex, c.getBoundingClientRect().width, c.getBoundingClientRect().height]; }""")
+    assert info[0] == "fixed" and info[1] == "none" and info[2] >= 2147483000
+    assert info[3] == _vw(page) and info[4] == 800
+    page.locator('[data-example="0"]').click()
+    page.wait_for_function("document.querySelector('#od-right .rl-done') !== null", timeout=8000)
+    assert not errors, errors
+
+
+def test_dot_lives_in_hero_then_moves(browser, page_url):
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800})
+    page.wait_for_timeout(300)
+    st = page.evaluate("rlGuide.state()")
+    box = page.locator(".od-hello-bot").bounding_box()
+    cx, cy = st["x"] + st["size"] / 2, st["y"] + st["size"] / 2
+    assert box["x"] <= cx <= box["x"] + box["width"] and box["y"] <= cy <= box["y"] + box["height"]
+    assert st["size"] >= 190
+    page.locator("#how").scroll_into_view_if_needed()
+    page.wait_for_function("rlGuide.state().key === 'how'", timeout=4000)
+    st = page.evaluate("rlGuide.state()")
+    assert st["x"] < _vw(page) / 2 and st["size"] >= 150
+    page.locator("#try").scroll_into_view_if_needed()
+    page.wait_for_function("rlGuide.state().key === 'try'", timeout=4000)
+    assert page.evaluate("rlGuide.state().x") > _vw(page) / 2
+    assert not errors, errors
+
+
+def test_dot_settles_instantly_with_reduced_motion(browser, page_url):
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800}, reduced_motion="reduce")
+    page.locator("#od-report").scroll_into_view_if_needed()
+    _wait_say(page, "report")
+    page.wait_for_timeout(200)
+    assert page.evaluate("rlGuide.state().settled")
+    assert not errors, errors
+
+
+def test_dot_back_in_view_after_resize(browser, page_url):
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800})
+    page.locator("#try").scroll_into_view_if_needed()
+    page.wait_for_function("rlGuide.state().key === 'try'", timeout=4000)
+    page.set_viewport_size({"width": 700, "height": 700})
+    page.wait_for_timeout(1500)
+    st = page.evaluate("rlGuide.state()")
+    assert st["x"] >= 0 and st["y"] >= 0 and st["x"] + st["size"] <= _vw(page) and st["y"] + st["size"] <= 700
+    assert not errors, errors
+
+
+def test_hover_brings_bubble_back_on_desktop(browser, page_url):
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800})
+    page.locator("#od-report").scroll_into_view_if_needed()
+    _wait_say(page, "report")
+    page.wait_for_function("getComputedStyle(document.getElementById('rl-guide-say')).visibility === 'hidden'",
+                           timeout=9000)
+    st = page.evaluate("rlGuide.state()")
+    page.mouse.move(st["x"] + st["size"] / 2, st["y"] + st["size"] / 2)
+    page.wait_for_function("getComputedStyle(document.getElementById('rl-guide-say')).visibility === 'visible'",
+                           timeout=2000)
+    assert not errors, errors
+
+
+def test_replay_lines_do_not_interrupt_report(browser, page_url):
+    """点了示例马上滚到报告区，回放后面的台词不能再跳出来盖住报告（评审 Minor 5）。"""
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800})
+    page.locator('[data-example="0"]').click()
+    page.locator("#od-report").scroll_into_view_if_needed()
+    _wait_say(page, "report")
+    page.wait_for_timeout(4500)
+    assert page.evaluate("rlGuide.state().key") == "report"
     assert not errors, errors

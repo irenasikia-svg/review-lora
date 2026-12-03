@@ -85,10 +85,9 @@ h1, h2, h3, .rl-kpi .big, .rl-eyebrow { font-weight: 800 !important; letter-spac
 .rl-cta .pri { border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
 .rl-cta .pri:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
 .od-hello { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 40px auto 0; max-width: 620px; }
-.od-hello-bot { position: relative; width: 128px; height: 128px; flex: none; }
-.od-hello-bot svg { position: absolute; inset: 0; width: 128px; height: 128px; }
-.od-hello-bot svg + svg { animation: od-swap 1.2s steps(1) infinite; }
-@keyframes od-swap { 0% { opacity: 0; } 50% { opacity: 1; } }
+/* hero 里 Dot 的位置：脚本运行时 Dot 由画布画在这个框里，框里的静态 SVG 只是脚本没跑时的后备 */
+.od-hello-bot { position: relative; width: 208px; height: 208px; flex: none; }
+.od-hello-bot svg { width: 100%; height: 100%; }
 .od-hello-say { background: #fff; border: 2px solid var(--ink); border-radius: 18px; padding: 14px 18px; text-align: left;
   font-size: 17px; line-height: 1.5; box-shadow: var(--pop); position: relative; }
 .od-hello-say::before { content: ""; position: absolute; left: -10px; top: 50%; width: 10px; height: 10px;
@@ -134,12 +133,11 @@ details.od-aspects td, details.od-aspects th { text-align: left; padding: 4px 8p
 @media (max-width: 760px) {
   .od-two { grid-template-columns: 1fr; }
   .od-hello { flex-direction: column; gap: 10px; }
-  .od-hello-bot, .od-hello-bot svg { width: 96px; height: 96px; }
+  .od-hello-bot { width: 144px; height: 144px; }
   .od-hello-say { font-size: 15px; }
   .od-hello-say::before { left: 50%; top: -10px; transform: translateX(-50%); }
   .od-summary p { font-size: 16px; }
 }
-@media (prefers-reduced-motion: reduce) { .od-hello-bot svg + svg { animation: none; opacity: 0; } }
 """.replace("__FONT__", FONT_STACK)
 
 # 回放：左边扫描 → 左边结果 → 右边扫描 → 右边结果。用时取录到的毫秒数，限制在 0.8–2.2 秒之间（看得清又不拖）；
@@ -180,8 +178,8 @@ DIVIDER = '<div class="od-divider" aria-hidden="true"></div>'
 
 
 def _intro():
-    """现场页的三段介绍（demo_render.intro_html）加上：hero 里的大 Dot 和自我介绍、各板块的讲解员标记。"""
-    hello = (f'<div class="od-hello"><div class="od-hello-bot">{sprite_svg("idle", px=8)}{sprite_svg("wave", px=8)}</div>'
+    """现场页的三段介绍（demo_render.intro_html）加上：hero 里 Dot 的占位框和自我介绍（脚本没跑时的后备）、各板块的讲解员标记。"""
+    hello = (f'<div class="od-hello"><div class="od-hello-bot">{sprite_svg("wave", px=13)}</div>'
              f'<div class="od-hello-say">{esc(LINES["hero"])}</div></div>')
     h = intro_html().replace(">Try it live<", ">Try the demo<")
     swaps = [

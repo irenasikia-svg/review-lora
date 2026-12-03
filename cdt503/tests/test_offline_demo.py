@@ -142,7 +142,7 @@ def test_sections_wired_to_guide():
     html = build_page(build_data())
     for key in ("hero", "how", "results", "try", "report", "bye"):
         assert f'data-guide="{key}"' in html, key
-    assert 'id="rl-guide"' in html and "window.rlGuide" in html
+    assert '<canvas id="rl-dot"' in html and "window.rlGuide" in html
 
 
 def test_footer_credits_fonts():
