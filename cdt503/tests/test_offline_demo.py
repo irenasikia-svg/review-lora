@@ -80,3 +80,43 @@ def test_css_variables_all_defined():
     defined = set(re.findall(r"(--[\w-]+)\s*:", CSS + PAGE_CSS))
     defined.add("--i")  # --i 是 review_html 在每个高亮元素的 style 属性里设的
     assert used <= defined, used - defined
+
+
+# ---------- 字体子集（运行要加 --with fonttools --with brotli） ----------
+FONTS = os.path.join(ROOT, "cdt503/offline_demo/fonts")
+
+
+def _cmap(name):
+    from fontTools.ttLib import TTFont
+    return set(chr(c) for c in TTFont(os.path.join(FONTS, name)).getBestCmap())
+
+
+def test_fonts_cover_every_char_on_page():
+    """页面上的字都要在两个字体子集里；源字体本来就没有的字记在 uncovered.txt（只能是符号或少见汉字，会退回系统字体）。"""
+    import unicodedata
+    from build_offline_demo import build_data, build_page
+    from make_offline_fonts import page_chars
+    have = _cmap("RLRoundLatin.woff2") | _cmap("RLRoundCJK.woff2")
+    uncovered = set(open(os.path.join(FONTS, "uncovered.txt"), encoding="utf-8").read())
+    missing = {c for c in page_chars(build_page(build_data())) if not c.isspace()} - have - uncovered
+    assert not missing, "页面上有字体子集里没有的字，重跑 make_offline_fonts.py：" + "".join(sorted(missing))
+    for c in uncovered - {"\n"}:
+        assert unicodedata.category(c).startswith("S") or ord(c) >= 0x2E80, repr(c)
+
+
+def test_fonts_renamed_and_small():
+    import base64
+    from fontTools.ttLib import TTFont
+    total = 0
+    for name, family in (("RLRoundLatin.woff2", "RLRoundLatin"), ("RLRoundCJK.woff2", "RLRoundCJK")):
+        f = TTFont(os.path.join(FONTS, name))
+        assert f["name"].getDebugName(1) == family
+        names = [str(r) for r in f["name"].names if r.nameID in (1, 3, 4, 6, 16, 17, 21)]  # 名字类字段；版权行（ID 0）要保留
+        assert names and not any(rfn in n for n in names for rfn in ("ChillRound", "Nunito")), names
+        total += len(base64.b64encode(open(os.path.join(FONTS, name), "rb").read()))
+    assert total <= 500_000, total
+
+
+def test_license_files_present():
+    for name in ("OFL-Nunito.txt", "OFL-ChillRound.txt"):
+        assert "SIL Open Font License" in open(os.path.join(FONTS, name), encoding="utf-8").read()
