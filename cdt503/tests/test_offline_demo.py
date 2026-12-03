@@ -120,3 +120,33 @@ def test_fonts_renamed_and_small():
 def test_license_files_present():
     for name in ("OFL-Nunito.txt", "OFL-ChillRound.txt"):
         assert "SIL Open Font License" in open(os.path.join(FONTS, name), encoding="utf-8").read()
+
+
+# ---------- 讲解员和总结拼进页面 ----------
+def test_reports_have_summary():
+    from build_offline_demo import build_data, build_page
+    data = build_data()
+    assert all('class="od-summary"' in r["summary_html"] for r in data["reports"])
+    assert "r.summary_html" in build_page(data)  # 切换报告时把总结放在报告上方
+
+
+def test_examples_carry_base_validity():
+    from build_offline_demo import build_data
+    flags = [e["base_valid"] for e in build_data()["examples"]]
+    assert flags == [parse_output(r["base"]["raw"]) is not None for r in _recorded()]
+    assert [i for i, ok in enumerate(flags) if not ok] == [0, 1, 2, 3, 5]  # 示例 1、2、3、4、6 原始模型输出不合格
+
+
+def test_sections_wired_to_guide():
+    from build_offline_demo import build_data, build_page
+    html = build_page(build_data())
+    for key in ("hero", "how", "results", "try", "report", "bye"):
+        assert f'data-guide="{key}"' in html, key
+    assert 'id="rl-guide"' in html and "window.rlGuide" in html
+
+
+def test_footer_credits_fonts():
+    from build_offline_demo import build_data, build_page
+    html = build_page(build_data())
+    foot = html[html.index('class="rl-foot"'):]
+    assert "SIL Open Font License" in foot and "Nunito" in foot and "ChillRoundM" in foot

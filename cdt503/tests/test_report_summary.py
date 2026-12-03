@@ -64,7 +64,7 @@ def test_sparse_reports_do_not_crash():
     for a in happy["aspects"]:
         a["pos"], a["neg"], a["pos_rate"], a["neg_examples"] = a["mentions"], 0, 1.0, []
     s = summarize(happy, "Hotel")
-    assert s["complaints"] == [] and "complain" not in s["headline"]
+    assert s["complaints"] == [] and "complaint" not in s["headline"]
     assert summary_html(happy, "Hotel")
 
 
@@ -73,3 +73,11 @@ def test_no_dashes_or_semicolons():
         text = html.unescape(re.sub(r"<[^>]+>", " ", summary_html(_load(name), name)))  # 看页面上显示的文字
         for bad in ("—", "--", ";", "；"):
             assert bad not in text, (name, bad)
+
+
+def test_labels_do_not_clash_with_report():
+    """报告卡片里的 "Most praised" 按好评次数排；总结按好评率排，所以换个说法，避免同一页上两个 "Most praised" 不一致。"""
+    for name in REPORTS:
+        h = summary_html(_load(name), name)
+        assert "Most praised" not in h and "Best rated" in h
+        assert "like the" not in summarize(_load(name), name)["headline"]

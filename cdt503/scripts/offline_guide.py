@@ -114,7 +114,9 @@ GUIDE_CSS = """
   position: relative; }
 .rl-guide-say::after { content: ""; position: absolute; right: -8px; bottom: 14px; width: 8px; height: 8px;
   background: #1D1D1F; box-shadow: -2px -2px 0 2px #fff inset; }
-.rl-guide.quiet .rl-guide-say { display: none; }
+/* 说完几秒后气泡让开（faded），点 Dot 再出现；quiet 是用户自己关掉 */
+.rl-guide-say { transition: opacity .3s, visibility .3s; }
+.rl-guide.quiet .rl-guide-say, .rl-guide.faded .rl-guide-say { opacity: 0; visibility: hidden; pointer-events: none; }
 .rl-guide.hop .rl-guide-bot { animation: rl-hop .5s steps(5) 1; }
 @keyframes rl-hop { 0% { transform: translateY(0); } 40% { transform: translateY(-14px); } 100% { transform: translateY(0); } }
 @media (max-width: 760px) {
@@ -123,7 +125,7 @@ GUIDE_CSS = """
   .rl-guide-say { max-width: min(230px, 62vw); font-size: 13px; padding: 8px 11px; margin-bottom: 34px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rl-guide, .rl-guide.hop .rl-guide-bot { transition: none; animation: none; }
+  .rl-guide, .rl-guide.hop .rl-guide-bot, .rl-guide-say { transition: none; animation: none; }
 }
 """
 
@@ -137,7 +139,13 @@ GUIDE_JS = """<script>
     var box = document.getElementById("rl-guide"), say = document.getElementById("rl-guide-say");
     var bot = box.querySelector(".rl-guide-bot");
     var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var key = "hero", idleTimer = null;
+    var key = "hero", idleTimer = null, fadeTimer = null;
+    var FADE_MS = 5000;  // 气泡停留时间：够读完一句话，又不会一直挡着内容
+    var speak = function () {
+      box.classList.remove("faded", "quiet"); bot.setAttribute("aria-expanded", "true");
+      clearTimeout(fadeTimer);
+      fadeTimer = setTimeout(function () { box.classList.add("faded"); bot.setAttribute("aria-expanded", "false"); }, FADE_MS);
+    };
     var show = function (pose) {
       box.querySelectorAll(".rl-pose").forEach(function (s) { s.classList.toggle("on", s.dataset.pose === pose); });
     };
@@ -151,6 +159,7 @@ GUIDE_JS = """<script>
         if (!LINES[k]) return;
         key = k; box.dataset.key = k;
         say.textContent = LINES[k];
+        speak();
         show(POSE[k]);
         if (!calm) { box.classList.remove("hop"); void box.offsetWidth; box.classList.add("hop"); }
         if (k !== "scan") rest(); else clearTimeout(idleTimer);
@@ -158,8 +167,8 @@ GUIDE_JS = """<script>
     };
     window.rlGuide = api;
     bot.addEventListener("click", function () {
-      var quiet = box.classList.toggle("quiet");
-      bot.setAttribute("aria-expanded", quiet ? "false" : "true");
+      if (box.classList.contains("faded") || box.classList.contains("quiet")) { speak(); return; }
+      clearTimeout(fadeTimer); box.classList.add("quiet"); bot.setAttribute("aria-expanded", "false");
     });
     if (!calm) setInterval(function () {
       var on = box.querySelector(".rl-pose.on");

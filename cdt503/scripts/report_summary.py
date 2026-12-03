@@ -1,7 +1,7 @@
 """商品报告的一句话总结（离线演示页用）。
 
 只用 summary.json 里的真实数字和顾客原话拼句子，不让模型现编：
-- 最受好评：提及 ≥ 10 次的方面里好评率最高的（同分取提及多的）；没有满 10 次的就在全部方面里挑
+- 评价最好（Best rated）：提及 ≥ 10 次的方面里好评率最高的（同分取提及多的）；没有满 10 次的就在全部方面里挑
 - 差评最多：按差评数排的前 2 个（差评数 > 0）
 - 原话：对应方面的第一条例子里的观点短语（中文原文）
 """
@@ -28,13 +28,12 @@ def summarize(rep, product):
     pos_pct, n = round(100 * rep["pos_rate"]), rep["n"]
     parts = [f"{product}: {pos_pct}% of {n} reviews are positive."]
     if praised and complaints:
-        parts.append(f"Customers like the {praised['aspect_en']} most ({praised['pct']}% positive), and complain "
-                     f"most about {complaints[0]['aspect_en']} ({complaints[0]['neg']} negative mentions).")
+        parts.append(f"{praised['aspect_en']} gets the best ratings ({praised['pct']}% positive), and "
+                     f"{complaints[0]['aspect_en']} draws the most complaints ({complaints[0]['neg']} negative mentions).")
     elif praised:
-        parts.append(f"Customers like the {praised['aspect_en']} most ({praised['pct']}% positive).")
+        parts.append(f"{praised['aspect_en']} gets the best ratings ({praised['pct']}% positive).")
     elif complaints:
-        parts.append(f"Customers complain most about {complaints[0]['aspect_en']} "
-                     f"({complaints[0]['neg']} negative mentions).")
+        parts.append(f"{complaints[0]['aspect_en']} draws the most complaints ({complaints[0]['neg']} negative mentions).")
     return {"headline": " ".join(parts), "praised": praised, "complaints": complaints, "pos_pct": pos_pct, "n": n}
 
 
@@ -47,7 +46,7 @@ def summary_html(rep, product):
     rows = []
     if s["praised"]:
         p = s["praised"]
-        rows.append(f'<li class="pos"><b>Most praised</b> {esc(p["aspect_en"])}: {p["pos"]} of {p["mentions"]} '
+        rows.append(f'<li class="pos"><b>Best rated</b> {esc(p["aspect_en"])}: {p["pos"]} of {p["mentions"]} '
                     f'mentions positive{_q(p["quote"])}</li>')
     if s["complaints"]:
         items = ", ".join(f'{esc(c["aspect_en"])} ({c["neg"]})' for c in s["complaints"])

@@ -1,0 +1,124 @@
+"""离线演示页在真实浏览器里：讲解员跟着滚动和回放说话、最后一次点击说了算、减少动态效果时照常说话、
+手机宽度不横向滚动也不挡按钮、整个过程没有脚本错误。
+
+需要本机装了 Google Chrome。运行：
+  uv run --with pytest --with playwright --with fonttools --with brotli pytest cdt503/tests/test_offline_browser.py -q
+"""
+import os
+import sys
+
+import pytest
+
+pw = pytest.importorskip("playwright.sync_api")
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+for sub in ("cdt503", "scripts", "cdt503/scripts"):
+    sys.path.insert(0, os.path.join(ROOT, sub))
+
+from build_offline_demo import build_data, build_page  # noqa: E402
+from offline_guide import LINES  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def page_url(tmp_path_factory):
+    path = tmp_path_factory.mktemp("od") / "index.html"
+    path.write_text(build_page(build_data()), encoding="utf-8")
+    return path.as_uri()
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with pw.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(channel="chrome")
+        except Exception as e:  # noqa: BLE001
+            pytest.skip(f"没有 Chrome：{e}")
+        yield b
+        b.close()
+
+
+def _open(browser, url, errors, **ctx):
+    page = browser.new_context(**ctx).new_page()
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(url)
+    return page
+
+
+def _say(page):
+    return page.locator("#rl-guide-say").inner_text()
+
+
+def _wait_say(page, key, timeout=8000):
+    page.wait_for_function("t => document.getElementById('rl-guide-say').textContent === t", arg=LINES[key],
+                           timeout=timeout)
+
+
+def test_guide_follows_scroll(browser, page_url):
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800})
+    page.locator("#od-report").scroll_into_view_if_needed()
+    _wait_say(page, "report")
+    assert "away" not in page.get_attribute("#rl-guide", "class")
+    assert not errors, errors
+
+
+def test_guide_reacts_to_replay(browser, page_url):
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800})
+    page.locator('[data-example="0"]').click()
+    _wait_say(page, "scan", 2000)
+    _wait_say(page, "base_bad")
+    _wait_say(page, "lora_ok")
+    assert not errors, errors
+
+
+def test_last_click_wins(browser, page_url):
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800})
+    page.locator('[data-example="0"]').click()
+    page.wait_for_timeout(100)
+    page.locator('[data-example="4"]').click()
+    page.wait_for_function("""() => {
+        const d = JSON.parse(document.getElementById('rl-data').textContent);
+        const t = document.createElement('div'); t.innerHTML = d.examples[4].lora_html;  // 浏览器会重新排版 HTML，按它的版本比
+        return document.getElementById('od-right').innerHTML === t.innerHTML; }""", timeout=8000)
+    page.wait_for_timeout(300)
+    assert _say(page) == LINES["lora_ok"]
+    assert not errors, errors
+
+
+def test_reduced_motion_still_talks(browser, page_url):
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800}, reduced_motion="reduce")
+    page.locator("#od-report").scroll_into_view_if_needed()
+    _wait_say(page, "report")
+    assert not errors, errors
+
+
+def test_phone_no_horizontal_scroll(browser, page_url):
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 375, "height": 812}, is_mobile=True)
+    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+    page.evaluate("document.querySelector('.od-pills').scrollIntoView({block: 'center'})")
+    page.wait_for_timeout(600)
+    g = page.locator("#rl-guide").bounding_box()
+    for b in page.locator(".od-pills button").all():
+        r = b.bounding_box()
+        overlap = not (r["x"] + r["width"] <= g["x"] or g["x"] + g["width"] <= r["x"] or
+                       r["y"] + r["height"] <= g["y"] or g["y"] + g["height"] <= r["y"])
+        assert not overlap, b.inner_text()
+    assert not errors, errors
+
+
+def test_bubble_steps_aside_then_comes_back(browser, page_url):
+    """气泡说完几秒后自动让开（不挡内容），点 Dot 又出现。"""
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 375, "height": 812}, is_mobile=True)
+    page.locator("#od-report").scroll_into_view_if_needed()
+    _wait_say(page, "report")
+    page.wait_for_function("getComputedStyle(document.getElementById('rl-guide-say')).visibility === 'hidden'",
+                           timeout=9000)
+    page.locator(".rl-guide-bot").click()
+    page.wait_for_function("getComputedStyle(document.getElementById('rl-guide-say')).visibility === 'visible'",
+                           timeout=2000)
+    assert not errors, errors
