@@ -164,25 +164,6 @@ def test_canvas_is_top_layer_and_click_through(browser, page_url):
     assert not errors, errors
 
 
-def test_dot_lives_in_hero_then_moves(browser, page_url):
-    errors = []
-    page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800})
-    page.wait_for_timeout(300)
-    st = page.evaluate("rlGuide.state()")
-    box = page.locator(".od-hello-bot").bounding_box()
-    cx, cy = st["x"] + st["w"] / 2, st["y"] + st["h"] / 2
-    assert box["x"] <= cx <= box["x"] + box["width"] and box["y"] <= cy <= box["y"] + box["height"]
-    assert st["h"] >= 190
-    page.locator("#how").scroll_into_view_if_needed()
-    page.wait_for_function("rlGuide.state().key === 'how'", timeout=4000)
-    st = page.evaluate("rlGuide.state()")
-    assert st["x"] < _vw(page) / 2 and st["h"] >= 150
-    page.locator("#try").scroll_into_view_if_needed()
-    page.wait_for_function("rlGuide.state().key === 'try'", timeout=4000)
-    assert page.evaluate("rlGuide.state().x") > _vw(page) / 2
-    assert not errors, errors
-
-
 def test_dot_settles_instantly_with_reduced_motion(browser, page_url):
     errors = []
     page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800}, reduced_motion="reduce")
@@ -316,20 +297,6 @@ def test_dot_sinks_when_quiet_and_rises_to_talk(browser, page_url):
     assert not errors, errors
 
 
-def test_dot_points_at_the_card_it_talks_about(browser, page_url):
-    """讲原始模型的结果时站在右边指向左栏；讲 LoRA 的结果时换到左边（镜像）指向右栏。"""
-    errors = []
-    page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800})
-    page.locator('[data-example="0"]').click()
-    _wait_say(page, "base_bad")
-    st = page.evaluate("rlGuide.state()")
-    assert st["x"] > _vw(page) / 2 and not st["mirror"]
-    _wait_say(page, "lora_ok")
-    st = page.evaluate("rlGuide.state()")
-    assert st["x"] < _vw(page) / 2 and st["mirror"]
-    assert not errors, errors
-
-
 def _ink(page, st):
     """Dot 所在区域里画了多少个不透明的像素（确认真的画出来了）。"""
     return page.evaluate("""(b) => { const c = document.getElementById('rl-dot'), r = c.width / c.clientWidth;
@@ -394,8 +361,41 @@ def test_hero_bubble_leaves_face_clear(browser, page_url):
         st = page.evaluate("rlGuide.state()")
         assert st["key"] == "hero"
         b = page.evaluate("(() => { const r = document.getElementById('rl-guide-say').getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height}; })()")
-        top = {"x": st["x"], "y": st["y"], "w": st["w"], "h": st["h"] * 0.45}
+        top = {"x": st["x"] + st["w"] * 0.3, "y": st["y"], "w": st["w"] * 0.4, "h": st["h"] * 0.45}  # 头所在的位置
         overlap = not (b["x"] + b["w"] <= top["x"] or top["x"] + top["w"] <= b["x"] or
                        b["y"] + b["h"] <= top["y"] or top["y"] + top["h"] <= b["y"])
         assert not overlap, (vp, b, top)
         assert not errors, errors
+
+
+def test_dot_stays_bottom_left_everywhere(browser, page_url):
+    """Dot 始终在左下角（镜像，手指向右边的内容），从开头到报告都不换位置（用户要求：不要来回动）。"""
+    for vp in ({"width": 1280, "height": 800}, {"width": 375, "height": 812}):
+        errors = []
+        page = _open(browser, page_url, errors, viewport=vp, is_mobile=vp["width"] < 760)
+        page.wait_for_timeout(400)
+        xs = []
+        for target in (None, "#how", "#results", "#try", "#od-report"):
+            if target:
+                page.locator(target).scroll_into_view_if_needed()
+                page.wait_for_timeout(900)
+            st = page.evaluate("rlGuide.state()")
+            assert st["mirror"] and st["x"] <= 16, (vp, target, st)
+            xs.append(st["x"])
+        assert max(xs) - min(xs) < 1, xs
+        if vp["width"] >= 760:
+            assert page.evaluate("rlGuide.state().h") >= 150
+        assert not errors, errors
+
+
+def test_dot_does_not_move_during_replay(browser, page_url):
+    """回放时 Dot 不换边：讲原始模型和讲 LoRA 时都在左下。"""
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800})
+    page.locator('[data-example="0"]').click()
+    _wait_say(page, "base_bad")
+    a = page.evaluate("rlGuide.state()")
+    _wait_say(page, "lora_ok")
+    b = page.evaluate("rlGuide.state()")
+    assert a["x"] == b["x"] and a["mirror"] and b["mirror"] and a["x"] <= 16
+    assert not errors, errors

@@ -2,8 +2,8 @@
 
 整个人是一个 3D 模型（头、卷发、身体、手臂由球体和胶囊平滑相连），在 WebGL 里用距离场光线步进渲染，
 同一盏光照亮，再整体转成墨色半调点（越暗点越大），画在一张盖住整个视口、点击穿透的画布上。
-开头在 hero 的占位框里挥手自我介绍；往下滚时点先消散、再在左下 / 右下长出来，指着正在讲的板块；
-演示回放时由回放脚本调用 window.rlGuide.say(键) 让它反应。没有 WebGL 时只显示 hero 里的自我介绍文字。
+Dot 始终站在左下角（整幅画左右镜像，手指向右边的内容），不换位置；讲话时整个半身升起来，不讲话时沉下去只露出头。
+各板块和演示回放时由脚本调用 window.rlGuide.say(键) 让它换台词和动作。没有 WebGL 时只显示 hero 里的自我介绍文字。
 """
 import json
 import re
@@ -135,21 +135,20 @@ GUIDE_CSS = """
   padding: 10px 14px; font-size: 14.5px; line-height: 1.5; box-shadow: 4px 4px 0 rgba(29,29,31,.13);
   transition: opacity .3s, visibility .3s; }
 .rl-guide-say.faded { opacity: 0; visibility: hidden; }
-html:not(.rl-dot-on) #rl-dot, html:not(.rl-dot-on) .rl-guide-say, html:not(.rl-dot-on) .od-hello-bot { display: none; }
+html:not(.rl-dot-on) #rl-dot, html:not(.rl-dot-on) .rl-guide-say { display: none; }
 html.rl-dot-on .od-hello-say { display: none; }
 @media (max-width: 760px) { .rl-guide-say { max-width: min(240px, 64vw); font-size: 13px; padding: 8px 11px; } }
 @media (prefers-reduced-motion: reduce) { .rl-guide-say { transition: none; } }
 """
 # CSS 说明（不写进页面，免得注释里的中文被算进字体子集）：
 # - faded：说完 5 秒后气泡让开；桌面上鼠标移到 Dot 身上会再出现
-# - 没有 rl-dot-on（没有 WebGL 或脚本出错）：画布、气泡、hero 空框都藏起来，只留 hero 里的自我介绍文字
+# - 没有 rl-dot-on（没有 WebGL 或脚本出错）：画布、气泡都藏起来，只留 hero 里的自我介绍文字
 # - 有 rl-dot-on：hero 里那句自我介绍交给气泡说（避免读屏软件读两遍）
 
 # 渲染和调度脚本（写进页面前会去掉注释）：
 # - 每帧：关节向目标姿势平滑过渡，加上讲话动作（张嘴、点头、手晃、挥手、眨眼），WebGL 在一张小画布上
 #   渲染（一个点一格），读回亮度，在全屏画布上画墨色圆点；人在左边时左右镜像
-# - 位置：hero 的占位框能整个放下人物框时在框里；否则桌面按板块左下 / 右下（讲哪张卡片就站在另一边指着它），
-#   手机和矮屏一直在右下；讲话时整个半身露出来，不讲话时往下沉，只露头和肩膀，少挡内容
+# - 位置：始终在左下角（镜像，手指向右边的内容）；讲话时整个半身露出来，不讲话时往下沉，只露出头，少挡内容
 # - 换位置：点按各自的随机阈值先消散、再在新位置长出来
 # - 讲话、换位置、彩点、读评论、刚滚动时每帧画；站定又不说话时约 8 帧/秒；标签页在后台时全停
 # - 减少动态效果：不过渡、不消散、不做讲话动作，只在有变化时画
@@ -168,7 +167,6 @@ GUIDE_JS = r"""<script>
   try {
     var D = __DATA__;
     var cv = document.getElementById("rl-dot"), ctx = cv.getContext("2d"), say = document.getElementById("rl-guide-say");
-    var slot = document.querySelector(".od-hello-bot");
     var glc = document.createElement("canvas");
     var opts = { antialias: false, premultipliedAlpha: false, failIfMajorPerformanceCaveat: true };
     var gl = glc.getContext("webgl", opts) || glc.getContext("experimental-webgl", opts);
@@ -218,18 +216,9 @@ GUIDE_JS = r"""<script>
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     function figH() { return compact() ? Math.min(150, Math.floor(H * 0.36)) : Math.min(300, Math.floor(H * 0.42)); }
-    function heroBox() {
-      if (!slot) return null;
-      var b = slot.getBoundingClientRect(), h = figH() * (compact() ? 1.15 : 1), w = h * ASPECT;
-      var x = b.left + b.width / 2 - w / 2, y = b.top + b.height / 2 - h / 2;
-      return (y >= 0 && y + h <= H && x >= 0 && x + w <= W) ? { x: x, y: y, w: w, h: h } : null;
-    }
     function target() {
-      var hb = key === "hero" ? heroBox() : null;
-      if (hb) return { box: hb, mode: "hero" };
-      var h = figH(), w = h * ASPECT, pad = compact() ? 4 : 12;
-      var left = !compact() && (key === "how" || key === "report" || key === "lora_ok" || key === "lora_none");
-      return { box: { x: left ? pad : W - w - pad, y: H - h, w: w, h: h }, mode: left ? "left" : "right" };
+      var h = figH(), w = h * ASPECT;
+      return { box: { x: compact() ? 4 : 12, y: H - h, w: w, h: h }, mode: "left" };
     }
 
     function speak() {
@@ -324,14 +313,8 @@ GUIDE_JS = r"""<script>
     function placeBubble() {
       if (!box) return;
       var bw = say.offsetWidth, bh = say.offsetHeight, x, y;
-      if (compact() && mode !== "hero") { x = box.x + box.w * 0.62 - bw; y = box.y - bh + box.h * 0.06; }
-      else if (mode === "hero") {
-        if (box.x + box.w + 4 + bw <= W - 8) { x = box.x + box.w + 4; y = box.y + box.h * 0.04; }
-        else if (box.x - 4 - bw >= 8) { x = box.x - 4 - bw; y = box.y + box.h * 0.04; }
-        else { x = box.x + box.w / 2 - bw / 2; y = box.y + box.h + 6; }
-      }
-      else if (mode === "right") { x = box.x + box.w * 0.33 - bw; y = box.y + box.h * 0.02; }
-      else { x = box.x + box.w * 0.67; y = box.y + box.h * 0.02; }
+      if (compact()) { x = box.x + box.w * 0.3; y = box.y - bh - 4; }
+      else { x = box.x + box.w * 0.7 + 4; y = box.y + box.h * 0.02; }
       x = Math.max(8, Math.min(W - bw - 8, x)); y = Math.max(8, Math.min(H - bh - 8, y));
       say.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
     }
@@ -341,7 +324,7 @@ GUIDE_JS = r"""<script>
       var t = now / 1000, tg = target();
       if (mode !== null && tg.mode !== mode && !calm) trans = { from: box, flip: mirror, t0: now };
       mode = tg.mode; mirror = mode === "left";
-      var want = (mode === "hero" || talking) ? 0 : tg.box.h * (compact() ? 0.45 : 0.5);
+      var want = talking ? 0 : tg.box.h * (compact() ? 0.45 : 0.5);
       sink = calm ? want : sink + (want - sink) * (1 - Math.exp(-dt * 6));
       if (Math.abs(sink - want) < 0.5) sink = want;
       box = { x: tg.box.x, y: tg.box.y + sink, w: tg.box.w, h: tg.box.h };
