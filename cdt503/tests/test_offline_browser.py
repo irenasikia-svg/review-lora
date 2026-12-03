@@ -229,3 +229,53 @@ def test_replay_lines_do_not_interrupt_report(browser, page_url):
     page.wait_for_timeout(4500)
     assert page.evaluate("rlGuide.state().key") == "report"
     assert not errors, errors
+
+
+def test_short_viewport_keeps_dot_small_and_in_view(browser, page_url):
+    """横屏手机（844×390）：Dot 不能占半屏，任何滚动位置都整个留在屏幕里（评审 Important 1 / Minor 5）。"""
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 844, "height": 390}, is_mobile=True)
+    for y in (0, 120, 260, 420, 700):
+        page.evaluate(f"window.scrollTo(0, {y})")
+        page.wait_for_timeout(1400)
+        st = page.evaluate("rlGuide.state()")
+        assert st["x"] >= 0 and st["y"] >= 0 and st["x"] + st["size"] <= 844 and st["y"] + st["size"] <= 390, (y, st)
+    page.locator("#try").scroll_into_view_if_needed()
+    page.wait_for_function("rlGuide.state().key === 'try'", timeout=4000)
+    assert page.evaluate("rlGuide.state().size") / 390 <= 0.3
+    assert not errors, errors
+
+
+_COUNT_RAF = """window.__raf = 0; const _r = window.requestAnimationFrame.bind(window);
+window.requestAnimationFrame = function (f) { window.__raf++; return _r(f); };"""
+
+
+def _frames_in(page, ms):
+    page.evaluate("window.__raf = 0")
+    page.wait_for_timeout(ms)
+    return page.evaluate("window.__raf")
+
+
+def test_animation_rests_when_dot_is_idle(browser, page_url):
+    """Dot 站定、气泡收起、没有彩纸时，动画降到很低的帧率（手机省电，评审 Minor 4 升级）。"""
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    ctx.add_init_script(_COUNT_RAF)
+    page = ctx.new_page()
+    page.goto(page_url)
+    assert _frames_in(page, 1000) > 30  # 刚打开在讲话：正常动画
+    page.wait_for_timeout(6000)          # 气泡收起
+    assert _frames_in(page, 1000) < 20
+    page.evaluate("window.scrollBy(0, 40)")  # 有滚动马上醒来
+    assert _frames_in(page, 300) >= 5
+    ctx.close()
+
+
+def test_reduced_motion_never_loops(browser, page_url):
+    """减少动态效果：切回标签页后也不启动动画循环（评审 Minor 2）。"""
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800}, reduced_motion="reduce")
+    ctx.add_init_script(_COUNT_RAF)
+    page = ctx.new_page()
+    page.goto(page_url)
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    assert _frames_in(page, 1000) <= 2
+    ctx.close()

@@ -159,7 +159,9 @@ GUIDE_JS = r"""<script>
       P.push({ r: r, c: c, x: 0, y: 0, fx: 0, fy: 0, delay: Math.random() * 0.35, arc: (Math.random() - 0.5) * 2,
                ph: Math.random() * 6.283 });
 
-    var phone = function () { return W < 760; };
+    // 窄屏或矮屏（横屏手机）都按手机处理：小号 Dot、一直在右下角（评审 Important 1）
+    var phone = function () { return W < 760 || H < 520; };
+    var fit16 = function (want, frac) { return Math.min(want, Math.max(64, Math.floor(H * frac / 16) * 16)); };
     var trySec = document.querySelector('[data-guide="try"]');
     function tryActive() {
       if (!trySec) return false;
@@ -173,18 +175,17 @@ GUIDE_JS = r"""<script>
       cv.style.width = W + "px"; cv.style.height = H + "px";
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    function heroInView() {
+    function heroBox() {
+      // 只有整个 Dot 放得进屏幕时才待在 hero 的框里，否则去角落（评审 Minor 5：框只露一条边时 Dot 会飞到屏幕外）
       if (!slot) return null;
-      var b = slot.getBoundingClientRect();
-      return (b.bottom > 0 && b.top < H) ? b : null;
+      var b = slot.getBoundingClientRect(), hs = fit16(phone() ? 144 : 208, 0.4);  // 16 的整数倍，粒子落在整像素上才不糊
+      var x = b.left + b.width / 2 - hs / 2, y = b.top + b.height / 2 - hs / 2;
+      return (y >= 0 && y + hs <= H && x >= 0 && x + hs <= W) ? { x: x, y: y, size: hs } : null;
     }
     function target() {
-      var b = key === "hero" ? heroInView() : null;
-      if (b) {
-        var hs = phone() ? 144 : 208;  // 16 的整数倍，粒子落在整像素上才不糊
-        return { x: b.left + b.width / 2 - hs / 2, y: b.top + b.height / 2 - hs / 2, size: hs };
-      }
-      var s = phone() ? 96 : 176;
+      var hb = key === "hero" ? heroBox() : null;
+      if (hb) return hb;
+      var s = fit16(phone() ? 96 : 176, 0.28);
       var left = !phone() && (key === "how" || key === "report");
       return { x: left ? 16 : W - s - (phone() ? 8 : 16), y: H - s - (phone() ? 12 : 20), size: s };
     }
@@ -217,6 +218,7 @@ GUIDE_JS = r"""<script>
         speak();
         if (k === "lora_ok" || k === "results") burst();
         draw(performance.now());
+        wake();
       },
       state: function () {
         return { key: key, pose: frame, x: box.x, y: box.y, size: box.size, settled: settled };
@@ -239,7 +241,7 @@ GUIDE_JS = r"""<script>
       var dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
       var t = now / 1000;
       var tb = target(); box = tb;
-      var m = (key === "hero" && heroInView()) ? "hero" : (tb.x > W / 2 ? "right" : "left");
+      var m = (key === "hero" && heroBox()) ? "hero" : (tb.x > W / 2 ? "right" : "left");
       if (mode !== null && m !== mode) startTravel(now);
       mode = m;
       // 讲话动作：手臂循环、嘴一张一合；不讲话时偶尔眨眼
@@ -300,17 +302,32 @@ GUIDE_JS = r"""<script>
       ctx.globalAlpha = 1;
       placeBubble();
     }
-    function loop(now) { draw(now); raf = requestAnimationFrame(loop); }
+    // 动画调度：讲话、飞行、彩纸、读评论、刚滚动过时每帧画；Dot 站定又不说话时降到约 8 帧/秒（手机省电）；
+    // 标签页在后台时全停；减少动态效果时从不启动循环，只在有变化时画
+    var sleepTimer = 0, awakeUntil = 0;
+    function idleNow(now) { return settled && !talking && !sparks.length && key !== "scan" && now > awakeUntil; }
+    function loop(now) {
+      raf = 0; draw(now);
+      if (document.hidden) return;
+      if (idleNow(now)) sleepTimer = setTimeout(function () { sleepTimer = 0; raf = requestAnimationFrame(loop); }, 120);
+      else raf = requestAnimationFrame(loop);
+    }
+    function wake() {
+      if (calm || document.hidden) return;
+      awakeUntil = performance.now() + 500;
+      if (sleepTimer) { clearTimeout(sleepTimer); sleepTimer = 0; }
+      if (!raf) raf = requestAnimationFrame(loop);
+    }
 
     resize();
-    window.addEventListener("resize", function () { resize(); draw(performance.now()); });
+    window.addEventListener("resize", function () { resize(); draw(performance.now()); wake(); });
+    window.addEventListener("scroll", function () { if (calm) draw(performance.now()); else wake(); }, { passive: true });
     document.addEventListener("visibilitychange", function () {
-      if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else if (!raf) { last = 0; raf = requestAnimationFrame(loop); }
+      if (document.hidden) { cancelAnimationFrame(raf); raf = 0; clearTimeout(sleepTimer); sleepTimer = 0; }
+      else { last = 0; wake(); }
     });
-    if (calm) {  // 减少动态效果：只在有变化时重画
-      window.addEventListener("scroll", function () { draw(performance.now()); }, { passive: true });
-      setInterval(function () { draw(performance.now()); }, 500);
-    } else { raf = requestAnimationFrame(loop); }
+    if (calm) setInterval(function () { draw(performance.now()); }, 500);
+    else raf = requestAnimationFrame(loop);
     // 桌面：鼠标移到 Dot 身上时气泡重新出现（覆盖层不接收点击，所以用坐标判断）
     document.addEventListener("mousemove", function (e) {
       if (e.clientX >= box.x && e.clientX <= box.x + box.size && e.clientY >= box.y && e.clientY <= box.y + box.size &&
