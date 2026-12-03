@@ -150,3 +150,22 @@ def test_footer_credits_fonts():
     html = build_page(build_data())
     foot = html[html.index('class="rl-foot"'):]
     assert "SIL Open Font License" in foot and "Nunito" in foot and "ChillRoundM" in foot
+
+
+def test_page_chars_sees_css_content_and_guide_lines(monkeypatch):
+    """CSS 的 content 里和讲解员台词里的字也要算进字体子集（以前会被漏掉，改文案后静默退回系统字体）。"""
+    import offline_guide
+    from build_offline_demo import build_data, build_page
+    from make_offline_fonts import page_chars
+    css = '<style>q::before { content: "é"; } @font-face { src: url(data:font/woff2;base64,QUJD) }</style>'
+    assert "é" in page_chars(css)
+    monkeypatch.setitem(offline_guide.LINES, "bye", "Café’s closing")
+    chars = page_chars(build_page(build_data()))
+    assert "é" in chars and "’" in chars
+
+
+def test_examples_carry_lora_aspect_count():
+    from build_offline_demo import build_data
+    counts = [e["lora_aspects"] for e in build_data()["examples"]]
+    assert counts == [len(parse_output(r["lora"]["raw"])["方面"]) for r in _recorded()]
+    assert counts[5] == 0  # 示例 6 "还没用，用了再来评价"：没有具体方面

@@ -12,7 +12,7 @@ for sub in ("cdt503", "scripts", "cdt503/scripts"):
 
 from offline_guide import LINES, PALETTE, POSE_FOR, POSES, SPRITES, guide_html, sprite_svg  # noqa: E402
 
-KEYS = {"hero", "how", "results", "try", "scan", "base_bad", "base_ok", "lora_ok", "report", "bye"}
+KEYS = {"hero", "how", "results", "try", "scan", "base_bad", "base_ok", "lora_ok", "lora_none", "report", "bye"}
 
 
 def test_all_frames_are_16x16_and_use_palette():
@@ -42,3 +42,9 @@ def test_guide_html_has_every_pose_once():
     h = guide_html()
     assert all(h.count(f'data-pose="{p}"') == 1 for p in POSES)
     assert 'id="rl-guide-say"' in h and 'aria-live="polite"' in h
+
+
+def test_replay_lines_do_not_overclaim():
+    """原始模型输出合格不等于答对；LoRA 的台词只说卡片上看得到的事。"""
+    assert "got this" not in LINES["base_ok"] and "right" not in LINES["base_ok"]
+    assert "every opinion" not in LINES["lora_ok"]

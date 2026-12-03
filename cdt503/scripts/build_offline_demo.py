@@ -52,6 +52,7 @@ def build_data():
             "wait": waiting_card("Waiting for the base model…"),
             "base_html": base_html, "lora_html": result_card(r["lora"], t)[0],
             "base_valid": base_parsed is not None,
+            "lora_aspects": len((result_card(r["lora"], t)[1] or {}).get("方面", [])),
         })
     reports = []
     for name, key in REPORTS:
@@ -161,7 +162,7 @@ PAGE_JS = """<script>
     timers.push(setTimeout(function () {
       left.innerHTML = ex.base_html; right.innerHTML = ex.lora_scan; guide(ex.base_valid ? "base_ok" : "base_bad");
     }, t1));
-    timers.push(setTimeout(function () { right.innerHTML = ex.lora_html; guide("lora_ok"); }, t2));
+    timers.push(setTimeout(function () { right.innerHTML = ex.lora_html; guide(ex.lora_aspects ? "lora_ok" : "lora_none"); }, t2));
   }
   function showReport(i) {
     var r = data.reports[i];

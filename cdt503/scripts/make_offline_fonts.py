@@ -27,9 +27,9 @@ NAME_IDS = (1, 3, 4, 6, 16, 17, 21)  # 名字类字段；0（版权）和 13/14�
 
 
 def page_chars(html):
-    """页面上可能显示的全部字符：去掉 <style>（里面是字体的 base64）后，解码实体，取所有字符。
-    内嵌的 JSON 数据（回放用的示例和报告）也在里面，所以回放时才出现的字也算上。"""
-    text = re.sub(r"<style\b.*?</style>", "", html, flags=re.S | re.I)
+    """页面上可能显示的全部字符：去掉内联的 base64 数据（字体、图片）后，解码实体，取所有字符。
+    样式里 content 用到的字、脚本里讲解员的台词、内嵌 JSON（回放才出现的示例和报告）都算上。"""
+    text = re.sub(r"url\(data:[^)]*\)|data:image/[^\"']*", "", html)
     return set(htmllib.unescape(text))
 
 

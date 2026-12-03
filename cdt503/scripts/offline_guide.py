@@ -68,13 +68,14 @@ LINES = {
     "try": "Pick a review below. The same model answers twice: first as it is, then with our LoRA adapter.",
     "scan": "Reading the review…",
     "base_bad": "See that? The base model broke the rules, so a program can't use its answer.",
-    "base_ok": "The base model got this one. Now watch the fine-tuned one.",
-    "lora_ok": "With LoRA: a clean answer, and every opinion is highlighted in the review!",
+    "base_ok": "The base model gave a usable answer this time. Compare what each one found.",
+    "lora_ok": "With LoRA: valid output, and each aspect it found is marked in the review.",
+    "lora_none": "Nothing concrete in this review, so the fine-tuned model reports no aspect instead of making one up.",
     "report": "Now a whole product: 150 reviews in one report. Start with the summary on top.",
     "bye": "Thanks for visiting! The code is on GitHub.",
 }
 POSE_FOR = {"hero": "wave", "how": "point", "results": "cheer", "try": "point", "scan": "think",
-            "base_bad": "point", "base_ok": "idle", "lora_ok": "cheer", "report": "point", "bye": "wave"}
+            "base_bad": "point", "base_ok": "idle", "lora_ok": "cheer", "lora_none": "point", "report": "point", "bye": "wave"}
 
 
 def sprite_svg(pose, px=6, cls=""):
@@ -135,7 +136,7 @@ GUIDE_JS = """<script>
 (function () {
   try {
     var LINES = __LINES__, POSE = __POSE__;
-    var REPLAY = { scan: 1, base_bad: 1, base_ok: 1, lora_ok: 1 };
+    var REPLAY = { scan: 1, base_bad: 1, base_ok: 1, lora_ok: 1, lora_none: 1 };
     var box = document.getElementById("rl-guide"), say = document.getElementById("rl-guide-say");
     var bot = box.querySelector(".rl-guide-bot");
     var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -195,4 +196,5 @@ GUIDE_JS = """<script>
 
 def guide_js():
     import json
-    return GUIDE_JS.replace("__LINES__", json.dumps(LINES)).replace("__POSE__", json.dumps(POSE_FOR))
+    dump = lambda d: json.dumps(d, ensure_ascii=False).replace("</", "<\\/")  # 原样写出非 ASCII 字，字体子集才看得到
+    return GUIDE_JS.replace("__LINES__", dump(LINES)).replace("__POSE__", dump(POSE_FOR))

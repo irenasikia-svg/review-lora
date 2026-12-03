@@ -122,3 +122,26 @@ def test_bubble_steps_aside_then_comes_back(browser, page_url):
     page.wait_for_function("getComputedStyle(document.getElementById('rl-guide-say')).visibility === 'visible'",
                            timeout=2000)
     assert not errors, errors
+
+
+def test_no_aspect_review_gets_honest_line(browser, page_url):
+    """LoRA 没找到方面时，Dot 不能说"每个观点都高亮了"。"""
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800})
+    page.locator('[data-example="5"]').click()
+    _wait_say(page, "lora_none")
+    assert not errors, errors
+
+
+def test_faded_bubble_does_not_block_taps(browser, page_url):
+    """示例按钮在屏幕底部、气泡已经让开时，点按钮要点到按钮本身，不能被讲解员的透明区域吃掉。"""
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 375, "height": 812}, is_mobile=True)
+    page.evaluate("document.querySelector('.od-pills').scrollIntoView({block: 'end'})")
+    page.wait_for_timeout(6500)  # 等气泡让开
+    for b in page.locator(".od-pills button").all():
+        r = b.bounding_box()
+        hit = page.evaluate("([x, y]) => { const e = document.elementFromPoint(x, y); return e && e.closest('.od-pills') !== null; }",
+                            [r["x"] + r["width"] / 2, r["y"] + r["height"] / 2])
+        assert hit, b.inner_text()
+    assert not errors, errors
