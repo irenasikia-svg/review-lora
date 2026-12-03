@@ -328,3 +328,74 @@ def test_dot_points_at_the_card_it_talks_about(browser, page_url):
     st = page.evaluate("rlGuide.state()")
     assert st["x"] < _vw(page) / 2 and st["mirror"]
     assert not errors, errors
+
+
+def _ink(page, st):
+    """Dot 所在区域里画了多少个不透明的像素（确认真的画出来了）。"""
+    return page.evaluate("""(b) => { const c = document.getElementById('rl-dot'), r = c.width / c.clientWidth;
+        const d = c.getContext('2d').getImageData(Math.max(0, b.x * r), Math.max(0, b.y * r), b.w * r, b.h * r).data;
+        let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n; }""", st)
+
+
+def test_dot_is_actually_drawn(browser, page_url):
+    """正常的机器上 Dot 真的画出来了（防止降级逻辑误伤，所有测试却照样通过）。"""
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800})
+    page.wait_for_timeout(800)
+    assert page.evaluate("document.documentElement.classList.contains('rl-dot-on')")
+    assert _ink(page, page.evaluate("rlGuide.state()")) > 2000
+    assert not errors, errors
+
+
+def test_context_loss_stops_everything(browser, page_url):
+    """WebGL 上下文丢失（手机后台常见）：Dot 关掉以后，滚动、缩放都不能再把动画循环叫醒，也不能报错（评审 Important 1）。"""
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    ctx.add_init_script(_COUNT_RAF + """
+      const _g = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (t, o) { const c = _g.call(this, t, o); if (/webgl/.test(t) && c) window.__gl = c; return c; };""")
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(page_url)
+    page.wait_for_timeout(500)
+    page.evaluate("window.__gl.getExtension('WEBGL_lose_context').loseContext()")
+    page.wait_for_timeout(300)
+    page.evaluate("window.scrollBy(0, 600)")
+    page.set_viewport_size({"width": 1100, "height": 760})
+    page.mouse.move(600, 700)
+    page.wait_for_timeout(300)
+    assert not page.evaluate("document.documentElement.classList.contains('rl-dot-on')")
+    assert _frames_in(page, 1000) == 0
+    assert not errors, errors
+    ctx.close()
+
+
+def test_slow_gpu_turns_dot_off(browser, page_url):
+    """软件渲染之类很慢的 WebGL：自动关掉 Dot，退回 hero 里的文字，不让页面卡顿（评审 Important 3）。"""
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    ctx.add_init_script("""const _rp = WebGLRenderingContext.prototype.readPixels;
+      WebGLRenderingContext.prototype.readPixels = function () { const t = performance.now(); while (performance.now() - t < 25) {} return _rp.apply(this, arguments); };""")
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(page_url)
+    page.wait_for_function("!document.documentElement.classList.contains('rl-dot-on')", timeout=4000)
+    assert page.locator(".od-hello-say").is_visible()
+    assert not errors, errors
+    ctx.close()
+
+
+def test_hero_bubble_leaves_face_clear(browser, page_url):
+    """开头的自我介绍气泡不能盖住 Dot 的脸和挥着的手（评审 Important 2）。"""
+    for vp in ({"width": 1280, "height": 800}, {"width": 375, "height": 812}):
+        errors = []
+        page = _open(browser, page_url, errors, viewport=vp, is_mobile=vp["width"] < 760)
+        page.wait_for_timeout(600)
+        st = page.evaluate("rlGuide.state()")
+        assert st["key"] == "hero"
+        b = page.evaluate("(() => { const r = document.getElementById('rl-guide-say').getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height}; })()")
+        top = {"x": st["x"], "y": st["y"], "w": st["w"], "h": st["h"] * 0.45}
+        overlap = not (b["x"] + b["w"] <= top["x"] or top["x"] + top["w"] <= b["x"] or
+                       b["y"] + b["h"] <= top["y"] or top["y"] + top["h"] <= b["y"])
+        assert not overlap, (vp, b, top)
+        assert not errors, errors

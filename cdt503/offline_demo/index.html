@@ -350,10 +350,12 @@ adapter, on an Apple M5 with MLX) and is replayed here. You can click the exampl
 </script>
 <script>
 (function () {
-  var root = document.documentElement, raf = 0, sleepTimer = 0, calmTimer = 0;
+  var root = document.documentElement, raf = 0, sleepTimer = 0, calmTimer = 0, fadeTimer = 0, io = null, dead = false;
   function off() {
+    dead = true;
     root.classList.remove("rl-dot-on");
-    cancelAnimationFrame(raf); raf = 0; clearTimeout(sleepTimer); clearInterval(calmTimer);
+    cancelAnimationFrame(raf); raf = 0; clearTimeout(sleepTimer); clearInterval(calmTimer); clearTimeout(fadeTimer);
+    if (io) io.disconnect();
     window.rlGuide = { say: function () {}, state: function () { return { key: "off", settled: true, x: 0, y: 0, w: 0, h: 0, size: 0 }; } };
   }
   try {
@@ -361,8 +363,11 @@ adapter, on an Apple M5 with MLX) and is replayed here. You can click the exampl
     var cv = document.getElementById("rl-dot"), ctx = cv.getContext("2d"), say = document.getElementById("rl-guide-say");
     var slot = document.querySelector(".od-hello-bot");
     var glc = document.createElement("canvas");
-    var gl = glc.getContext("webgl", { antialias: false, premultipliedAlpha: false }) || glc.getContext("experimental-webgl");
+    var opts = { antialias: false, premultipliedAlpha: false, failIfMajorPerformanceCaveat: true };
+    var gl = glc.getContext("webgl", opts) || glc.getContext("experimental-webgl", opts);
     if (!gl || !ctx) throw new Error("no webgl");
+    var hp = gl.getShaderPrecisionFormat && gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
+    if (!hp || hp.precision === 0) throw new Error("no highp");
     function sh(type, src) {
       var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error("shader"); return s;
@@ -386,7 +391,7 @@ adapter, on an Apple M5 with MLX) and is replayed here. You can click the exampl
     var REPLAY = { scan: 1, base_bad: 1, base_ok: 1, lora_ok: 1, lora_none: 1 };
     var FADE_MS = 5000, OUT_MS = 260, IN_MS = 360;
     var W = 0, H = 0, dpr = 1, cols = 0, rows = 0, px = null, hashes = null;
-    var key = "hero", poseName = D.pose_for.hero, talking = false, fadeTimer = 0, last = 0;
+    var key = "hero", poseName = D.pose_for.hero, talking = false, last = 0, samples = [];
     var box = null, mode = null, mirror = false, trans = null, settled = true, sparks = [], awakeUntil = 0;
     var blinkUntil = 0, nextBlink = 2500, sink = 0;
     var cur = JSON.parse(JSON.stringify(D.poses[poseName]));
@@ -421,19 +426,21 @@ adapter, on an Apple M5 with MLX) and is replayed here. You can click the exampl
     }
 
     function speak() {
+      if (dead) return;
       say.classList.remove("faded"); talking = true;
       clearTimeout(fadeTimer);
-      fadeTimer = setTimeout(function () { say.classList.add("faded"); talking = false; poseName = "rest"; wake(); }, FADE_MS);
+      fadeTimer = setTimeout(function () { if (dead) return; say.classList.add("faded"); talking = false; poseName = "rest"; wake(); }, FADE_MS);
     }
+    function safeFrame(now) { if (dead) return false; try { return frame(now); } catch (e) { off(); return false; } }
     var api = {
       say: function (k) {
-        if (!D.lines[k]) return;
+        if (dead || !D.lines[k]) return;
         if (REPLAY[k] && !(key === "try" || REPLAY[key] || tryActive())) return;
         key = k; poseName = D.pose_for[k];
         say.textContent = D.lines[k];
         speak();
         if (k === "lora_ok" || k === "results") sparks.push({ t0: performance.now() });
-        frame(performance.now()); wake();
+        safeFrame(performance.now()); wake();
       },
       state: function () {
         var b = box || { x: 0, y: 0, w: 0, h: 0 };
@@ -472,7 +479,7 @@ adapter, on an Apple M5 with MLX) and is replayed here. You can click the exampl
       gl.uniform1f(U.uTilt, tilt); gl.uniform1f(U.uMouth, mouth); gl.uniform1f(U.uBlink, now < blinkUntil ? 1 : 0);
     }
     function renderTones(b) {
-      var cell = compact() ? 3.2 : 4, c = Math.max(24, Math.round(b.w / cell)), r = Math.max(18, Math.round(b.h / cell));
+      var t0 = performance.now(), cell = compact() ? 3.2 : 4, c = Math.max(24, Math.round(b.w / cell)), r = Math.max(18, Math.round(b.h / cell));
       if (c !== cols || r !== rows) {
         cols = c; rows = r; glc.width = c; glc.height = r; px = new Uint8Array(c * r * 4);
         hashes = new Float32Array(c * r);
@@ -482,6 +489,13 @@ adapter, on an Apple M5 with MLX) and is replayed here. You can click the exampl
       gl.uniform2f(U.uRes, cols, rows); gl.uniform2f(U.uMin, X0, Y0); gl.uniform2f(U.uMax, X1, Y1);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      if (samples.length < 7) {
+        samples.push(performance.now() - t0);
+        if (samples.length === 7) {
+          var m = samples.slice(1).sort(function (a, b) { return a - b; })[3];
+          if (m > 16) throw new Error("slow");
+        }
+      }
     }
     function drawDots(b, flip, presence, lift) {
       var cw = b.w / cols, ch = b.h / rows, path = new Path2D();
@@ -504,7 +518,11 @@ adapter, on an Apple M5 with MLX) and is replayed here. You can click the exampl
       if (!box) return;
       var bw = say.offsetWidth, bh = say.offsetHeight, x, y;
       if (compact() && mode !== "hero") { x = box.x + box.w * 0.62 - bw; y = box.y - bh + box.h * 0.06; }
-      else if (mode === "hero") { x = box.x + box.w * 0.7; y = box.y + box.h * 0.04; }
+      else if (mode === "hero") {
+        if (box.x + box.w + 4 + bw <= W - 8) { x = box.x + box.w + 4; y = box.y + box.h * 0.04; }
+        else if (box.x - 4 - bw >= 8) { x = box.x - 4 - bw; y = box.y + box.h * 0.04; }
+        else { x = box.x + box.w / 2 - bw / 2; y = box.y + box.h + 6; }
+      }
       else if (mode === "right") { x = box.x + box.w * 0.33 - bw; y = box.y + box.h * 0.02; }
       else { x = box.x + box.w * 0.67; y = box.y + box.h * 0.02; }
       x = Math.max(8, Math.min(W - bw - 8, x)); y = Math.max(8, Math.min(H - bh - 8, y));
@@ -552,32 +570,32 @@ adapter, on an Apple M5 with MLX) and is replayed here. You can click the exampl
     function idleNow(now, posed) { return posed && settled && !talking && !sparks.length && key !== "scan" && now > awakeUntil; }
     function loop(now) {
       raf = 0;
-      var posed;
-      try { posed = frame(now); } catch (e) { off(); return; }
-      if (document.hidden) return;
+      var posed = safeFrame(now);
+      if (dead || document.hidden) return;
       if (idleNow(now, posed)) sleepTimer = setTimeout(function () { sleepTimer = 0; raf = requestAnimationFrame(loop); }, 120);
       else raf = requestAnimationFrame(loop);
     }
     function wake() {
-      if (calm || document.hidden) return;
+      if (dead || calm || document.hidden) return;
       awakeUntil = performance.now() + 500;
       if (sleepTimer) { clearTimeout(sleepTimer); sleepTimer = 0; }
       if (!raf) raf = requestAnimationFrame(loop);
     }
 
     resize();
-    window.addEventListener("resize", function () { resize(); frame(performance.now()); wake(); });
-    window.addEventListener("scroll", function () { if (calm) frame(performance.now()); else wake(); }, { passive: true });
+    window.addEventListener("resize", function () { if (dead) return; resize(); safeFrame(performance.now()); wake(); });
+    window.addEventListener("scroll", function () { if (calm) safeFrame(performance.now()); else wake(); }, { passive: true });
     document.addEventListener("visibilitychange", function () {
+      if (dead) return;
       if (document.hidden) { cancelAnimationFrame(raf); raf = 0; clearTimeout(sleepTimer); sleepTimer = 0; }
       else { last = 0; wake(); }
     });
     document.addEventListener("mousemove", function (e) {
-      if (!box) return;
+      if (dead || !box) return;
       var inX = e.clientX >= box.x + box.w * 0.28 && e.clientX <= box.x + box.w * 0.72, inY = e.clientY >= box.y && e.clientY <= H;
       if (inX && inY && say.classList.contains("faded")) speak();
     }, { passive: true });
-    var io = new IntersectionObserver(function (es) {
+    io = new IntersectionObserver(function (es) {
       es.forEach(function (e) {
         var k2 = e.target.dataset.guide;
         if (e.isIntersecting && k2 !== key && !(k2 === "try" && REPLAY[key])) api.say(k2);
@@ -585,10 +603,10 @@ adapter, on an Apple M5 with MLX) and is replayed here. You can click the exampl
     }, { rootMargin: "-35% 0px -35% 0px" });
     document.querySelectorAll("[data-guide]").forEach(function (el) { io.observe(el); });
     window.addEventListener("scroll", function () {
-      if (window.innerHeight + window.scrollY >= root.scrollHeight - 4 && key !== "bye") api.say("bye");
+      if (!dead && window.innerHeight + window.scrollY >= root.scrollHeight - 4 && key !== "bye") api.say("bye");
     }, { passive: true });
     api.say("hero");
-    if (calm) calmTimer = setInterval(function () { try { frame(performance.now()); } catch (e) { off(); } }, 500);
+    if (calm) calmTimer = setInterval(function () { safeFrame(performance.now()); }, 500);
   } catch (e) { off(); }
 })();
 </script>
