@@ -1,4 +1,4 @@
-// 讲稿末尾的问答准备（双语）：每人三题，按分工由负责那部分的人主答。完整的 22 题见 ../qa_prep.md。
+// 讲稿末尾的问答准备（双语）：Han 四题、Li 三题，按分工由负责那部分的人主答。完整的 22 题见 ../qa_prep.md。
 const HAN = "Han Daiyuan", LI = "Li Mingtai";
 
 module.exports = [
@@ -22,6 +22,13 @@ module.exports = [
     qZh: "用一句话解释 LoRA？",
     a: "LoRA keeps the original weights frozen and learns a small low-rank update beside them, so we train only 17 million of 1.7 billion parameters, about one percent.",
     aZh: "LoRA 保持原有权重不变，在旁边学习一个很小的低秩更新，所以 17 亿参数里我们只训练了 1,700 万个，大约 1%。",
+  },
+  {
+    who: HAN,
+    q: "Is the demo live? How do we know the answers are real?",
+    qZh: "演示是实时的吗？怎么知道这些回答是真的？",
+    a: "The page replays answers that the real model gave on my laptop. We recorded them with a script, and the page shows them exactly as the model wrote them, including the base model's invalid outputs. We use the recorded page on stage because it cannot crash. The live app with the same model is in our code, and we can run it after class.",
+    aZh: "网页回放的是真实模型在我笔记本上给出的回答。我们用脚本把它们录下来，网页原样显示模型写的内容，包括原始模型那些不合格的输出。上台用录好的网页，是因为它不会出故障。用同一个模型的实时版本在我们的代码里，课后可以现场跑给大家看。",
   },
   {
     who: LI,

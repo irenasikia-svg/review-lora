@@ -1,10 +1,10 @@
 # 讲稿：Beyond Star Ratings（6 分钟版，Han Daiyuan）
 
-Han Daiyuan：第 1–6 页，约 4:10。Li Mingtai：第 7–9 页，约 2:05。全程约 6:15。
+Han Daiyuan：第 1–6 页，约 4:15。Li Mingtai：第 7–9 页，约 2:05。全程约 6:20。
 
 每页先是整段英文，再是整段中文。问答准备在最后（每题标了主答人）；完整的 22 题见 qa_prep.md。
 
-## 第一部分：Han Daiyuan（第 1–6 页，约 4:10）
+## 第一部分：Han Daiyuan（第 1–6 页，约 4:15）
 
 ### 第 1 页 · Beyond Star Ratings（约 0:20）
 
@@ -36,11 +36,11 @@ We fine-tuned the student with LoRA, using Apple's MLX on one M5 laptop with 32 
 
 > 我们用 LoRA 微调学生模型，用的是苹果的 MLX 框架，在一台 32 GB 内存的 M5 笔记本上完成。LoRA 把原来的权重冻结，在全部 28 层上加一些可以训练的小矩阵，一共 1,700 万个权重，大约占 1%。训练跑 480 步，大约把数据过两遍，用时一个半小时，最后保留验证损失最低的那个检查点。下面我来现场演示它能做什么。
 
-### 第 6 页 · Live demo（约 1:05）
+### 第 6 页 · Demo（约 1:10）
 
-This is running live. The same model answers twice. Without our adapter, it invents an aspect, flavour, which is not on our list. With the adapter, we get Taste and Price, both positive. And this is the report for 150 hotel reviews: 53 percent positive, and the top complaints are rooms and service. Scan the QR code to try it. Li Mingtai will now explain the tuning and the results.
+This is our demo page, with Dot as our guide. Every answer was recorded from the real model, so it works anywhere, even offline. I click a fruit review. The same model answers twice. Without our adapter, it invents an aspect, flavour, that is not on our list. With it, we get Taste and Price, both positive. Below is a whole product: 150 hotel reviews in one report. Location gets the best ratings, and rooms draw the most complaints. The link is on the slide. Li Mingtai will now explain the tuning and the results.
 
-> 这是实时运行的。同一个模型回答两次。不带适配器时，它自己编了一个方面叫“味道”，不在我们的清单里。带上适配器，得到的是口味和价格，都是好评。这是 150 条酒店评论的报告：53% 是好评，差评最多的是房间和服务。扫二维码就可以自己试。接下来由 Li Mingtai 介绍调参和结果。
+> 这是我们的演示网页，讲解员是 Dot。每个回答都是真实模型事先录下的，所以在哪里都能打开，没网也行。我点一条水果的评论。同一个模型回答两次。不带适配器时，它自己编了一个方面叫“味道”，不在我们的清单里。带上适配器，得到的是口味和价格，都是好评。再往下是一整个商品：150 条酒店评论汇成一份报告。位置的评价最好，房间的差评最多。链接就在幻灯片上。接下来由 Li Mingtai 介绍调参和结果。
 
 ## 问答准备
 
@@ -74,7 +74,17 @@ This is running live. The same model answers twice. Without our adapter, it inve
 >
 > **答：** LoRA 保持原有权重不变，在旁边学习一个很小的低秩更新，所以 17 亿参数里我们只训练了 1,700 万个，大约 1%。
 
-### Q4（主答：Li Mingtai）
+### Q4（主答：Han Daiyuan）
+
+**Q:** Is the demo live? How do we know the answers are real?
+
+**A:** The page replays answers that the real model gave on my laptop. We recorded them with a script, and the page shows them exactly as the model wrote them, including the base model's invalid outputs. We use the recorded page on stage because it cannot crash. The live app with the same model is in our code, and we can run it after class.
+
+> **问：** 演示是实时的吗？怎么知道这些回答是真的？
+>
+> **答：** 网页回放的是真实模型在我笔记本上给出的回答。我们用脚本把它们录下来，网页原样显示模型写的内容，包括原始模型那些不合格的输出。上台用录好的网页，是因为它不会出故障。用同一个模型的实时版本在我们的代码里，课后可以现场跑给大家看。
+
+### Q5（主答：Li Mingtai）
 
 **Q:** How do you know the differences between settings are not just random?
 
@@ -84,7 +94,7 @@ This is running live. The same model answers twice. Without our adapter, it inve
 >
 > **答：** 我们用不同的随机种子，把默认设置训练了两次、最终设置训练了三次。光是随机性就能让分数变动约 0.02，所以比这小的差距我们都当作打平。学习率的效果比这大：5e-5 的三个种子都超过了默认设置的两个种子。
 
-### Q5（主答：Li Mingtai）
+### Q6（主答：Li Mingtai）
 
 **Q:** Why did the learning rate 2e-4 fail?
 
@@ -94,7 +104,7 @@ This is running live. The same model answers twice. Without our adapter, it inve
 >
 > **答：** 一开始步子就太大了。我们用的是恒定学习率、没有预热，而且 MLX 还会把更新乘上固定的系数 20。40 步之内验证损失从 2.6 跳到 7.1，模型只会输出重复的标点。加预热也许有用，但我们没有测试。我们改为把学习率减半到 5e-5，反而得到了最好的结果。
 
-### Q6（主答：Li Mingtai）
+### Q7（主答：Li Mingtai）
 
 **Q:** How does the demo show both models without loading two models?
 

@@ -289,7 +289,7 @@ async function main() {
   text(s, [{ text: "2  ", options: { bold: true, color: HEX.accent1, fontFace: THEME.headFontFace, fontSize: 16 } },
     { text: "150 hotel reviews → 53% positive (stars: 55%).", options: { fontSize: 12 } }], 0.55, 3.65, 5.5, 0.4,
   { color: C.text1 });
-  text(s, [{ text: "Scan the QR code to try it", options: { bold: true } }], 0.55, 4.45, 5.5, 0.35,
+  text(s, [{ text: "Try it yourself: open the link below", options: { bold: true } }], 0.55, 4.45, 5.5, 0.35,
     { fontSize: 13, color: C.accent4 });
   // 离线演示（GitHub Pages）：现场演示出问题时点这里，同学课后也能打开
   text(s, [{ text: "Offline demo: irenasikia-svg.github.io/review-lora", options: {

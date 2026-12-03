@@ -64,16 +64,18 @@ const SHORT = [
     ],
   },
   {
-    time: "1:05",
+    time: "1:10",
     say: [
-      "This is running live. The same model answers twice. Without our adapter, it invents an aspect, flavour, which is not on our list. With the adapter, we get Taste and Price, both positive.",
-      "And this is the report for 150 hotel reviews: 53 percent positive, and the top complaints are rooms and service.",
-      "Scan the QR code to try it. Li Mingtai will now explain the tuning and the results.",
+      "This is our demo page, with Dot as our guide. Every answer was recorded from the real model, so it works anywhere, even offline.",
+      "I click a fruit review. The same model answers twice. Without our adapter, it invents an aspect, flavour, that is not on our list. With it, we get Taste and Price, both positive.",
+      "Below is a whole product: 150 hotel reviews in one report. Location gets the best ratings, and rooms draw the most complaints.",
+      "The link is on the slide. Li Mingtai will now explain the tuning and the results.",
     ],
     zh: [
-      "这是实时运行的。同一个模型回答两次。不带适配器时，它自己编了一个方面叫“味道”，不在我们的清单里。带上适配器，得到的是口味和价格，都是好评。",
-      "这是 150 条酒店评论的报告：53% 是好评，差评最多的是房间和服务。",
-      "扫二维码就可以自己试。接下来由 Li Mingtai 介绍调参和结果。",
+      "这是我们的演示网页，讲解员是 Dot。每个回答都是真实模型事先录下的，所以在哪里都能打开，没网也行。",
+      "我点一条水果的评论。同一个模型回答两次。不带适配器时，它自己编了一个方面叫“味道”，不在我们的清单里。带上适配器，得到的是口味和价格，都是好评。",
+      "再往下是一整个商品：150 条酒店评论汇成一份报告。位置的评价最好，房间的差评最多。",
+      "链接就在幻灯片上。接下来由 Li Mingtai 介绍调参和结果。",
     ],
   },
   {

@@ -1,47 +1,55 @@
-# 现场演示脚本（PPT 第 6 页，约 1 分 20 秒）
+# 演示脚本：离线演示页（PPT 第 6 页，6 分钟版约 1 分 10 秒，8 分钟版约 1 分 40 秒）
 
-Han Daiyuan 一个人操作电脑并讲解，Li Mingtai 不插话。演示放在 LoRA 那页之后，讲完交给 Li Mingtai 讲调参和结果。下面的英文就是要说的话，和讲稿第 6 页一致；"预期"是页面上应该出现的结果（2026-10-29 实测，见 `cdt503/DEMO.md` 的表格）。
+Han Daiyuan 一个人操作电脑并讲解，Li Mingtai 不插话。演示放在 LoRA 那页之后，讲完交给 Li Mingtai 讲调参和结果。
+演示用的是**离线演示页**：真实模型事先录下的回答，在网页里回放，不用开模型、不怕网络出问题。
+下面的英文就是要说的话，和讲稿第 6 页一致（这里写的是 6 分钟版；8 分钟版多两句，见讲稿）。
 
-**上台前**：演示已启动、终端显示"预热完成"；浏览器放大到投影看得清；屏幕角落放好扫码二维码。
-**开两个浏览器标签页，都打开演示网页**：第 2 个标签页往下滚到最后的 Product report 区，点上传框下面的 **Hotel · 150 reviews** 示例文件，再点 Generate report，等约 2 分钟出结果后**别刷新**；第 1 个标签页**留在页面顶部不要滚**——这样上台时开头的入场动画和数字计数会当着大家播放。演示讲到报告时切到第 2 个标签页，不现场等。生成完再让同学扫码（生成期间单条请求要排队）。
+网页：https://irenasikia-svg.github.io/review-lora/ （PPT 第 6 页有链接）；没网时双击 `503 pre/离线演示_Offline_Demo.html`。
 
 ---
 
-讲的话和 `speech_script.md` 第 6 页一致（语速放慢后只演示例子 1 和商品报告，例子 4 改为备用）。
+## 上台前
 
-### 0:00 — 开场（10 秒）
+- [ ] 浏览器打开离线演示页，**停在页面最上面**，等左下角的讲解员 Dot 出现、说完第一句话
+- [ ] 浏览器放大到投影上看得清（⌘ + 加号），确认 Dot 还在左下角、没有挡住示例按钮
+- [ ] 第二个标签页也打开同一个网页备用（万一第一个页面被不小心滚乱）
+- [ ] PPT 停在第 6 页，用 ⌘ + Tab 在 PPT 和浏览器之间切换
 
-切到浏览器第 1 个标签页（停在页面顶部，开头的动画会当场播放），点 **Try it live** 跳到演示区。
+## 讲解步骤
 
-> "This is running live on this laptop. The same model answers twice: on the left without our adapter, on the right with it."
+### 0:00 — 介绍网页和 Dot（10 秒）
 
-### 0:10 — 例子 1：原始模型不守规则（35 秒）
+切到浏览器（页面最上面，Dot 在左下角挥手）。
 
-点第 1 个示例 *果子特别棒没有伤比超市便宜又好吃*，再点 **Analyze**。
+> "This is our demo page, with Dot as our guide. Every answer was recorded from the real model, so it works anywhere, even offline."
 
-预期：先是左边扫描、右边等待；约 2 秒后左边出 **✗ Invalid output — Aspect "味道" is not in the allowed list**，右边开始扫描；再约 2 秒右边出 ✓ Taste +、Price +，原文里的观点依次亮起。左边出结果后讲左边，右边出结果后再讲右边。
+### 0:10 — 一条评论：原始模型 vs 微调（35 秒）
 
-> "A customer says the fruit is great and cheap. The base model invents its own aspect, flavour, which is not on our list. With our adapter, we get Taste and Price, both positive."
+点页面上的 **Try the demo** 按钮，跳到演示区；点第一个示例 *果子特别棒没有伤比超市便宜又好吃*。
 
-### 0:45 — 商品报告：从一条评论到一整个商品（20 秒）
+预期：左边先显示"Base model is reading…"，Dot 手托下巴；约 2 秒后左边出 **✗ Invalid output — Aspect "味道" is not in the allowed list**；
+再约 2 秒右边出 ✓ Taste +、Price +，原文里的观点被标出来，Dot 举起双手。左边出结果后讲左边，右边出结果后再讲右边。
 
-切到第 2 个标签页（提前生成好的报告，见"上台前"）。
+> "I click a fruit review. The same model answers twice. Without our adapter, it invents an aspect, flavour, that is not on our list. With it, we get Taste and Price, both positive."
 
-预期（2026-11-18 离线实测，`cdt503/results/product_report/hotel/`）：150 reviews、53% positive / 47% negative、0 unusable；Most praised：Room & facilities 53×、Location 45×、Service 37×；Most criticised：Room & facilities 71×、Service 35×、Price 24×；下方一行写星级 55% 好评、整体判断一致 93%。
+### 0:45 — 一整个商品的报告（15 秒）
 
-> "And this is the report a shop owner would see for 150 hotel reviews. 53 percent are positive, close to the star ratings, and the top complaints are rooms and service."
+往下滚到 **A whole product, in one report**（默认显示 Hotel）。指一下最上面的 Summary 卡片。
 
-### 1:05 — 请观众试（10 秒）
+预期：Summary 写着 *Hotel: 53% of 150 reviews are positive. Location gets the best ratings (83% positive), and Room & facilities draws the most complaints (71 negative mentions).*
 
-> "You can try it yourself. Just scan the QR code. Next, Li Mingtai will show how we tuned it and how well it works."
+> "Below is a whole product: 150 hotel reviews in one report. Location gets the best ratings, and rooms draw the most complaints."
 
-**备用（时间够或被问到时）**：例子 4（酒店）→ 左边 ✗ sentiment "中性"（neutral 不在规则里），右边 Location +、Room & facilities −、Service −。
-> "One hotel review, three signals: location good, room bad, service bad. The base model answers neutral, which our schema does not allow."
+### 1:00 — 交接（10 秒）
 
-**备用（时间够或被问到时）**：例子 6 *还没用，用了再来评价* → 右边 "No specific aspect mentioned."
-> "And when a review says nothing concrete, it doesn't make anything up."
+切回 PPT 第 6 页（链接在左下角），翻到第 7 页。
 
-如果时间还够、有人报一句评论，就现场输入；时间紧就跳过，直接回到 PPT，翻到第 7 页交给 Li Mingtai。
+> "The link is on the slide. Li Mingtai will now explain the tuning and the results."
+
+**备用（时间够或被问到时）**：
+- 示例 6 *还没用，用了再来评价* → 右边 "No specific aspect mentioned."，Dot 会说模型没有乱编方面。
+  > "And when a review says nothing concrete, it doesn't make anything up."
+- 报告区点 **Tablet** 或 **Fruit**，换一个商品看总结。
 
 ---
 
@@ -49,15 +57,14 @@ Han Daiyuan 一个人操作电脑并讲解，Li Mingtai 不插话。演示放在
 
 | 情况 | 做法 | 说法 |
 |---|---|---|
-| 页面打不开 / 卡住超过 10 秒 | 点 PPT 第 6 页的离线演示链接（没网就双击 `503 pre/离线演示_Offline_Demo.html`），用录好的真实输出继续讲 | "Let me show you the same demo with recorded outputs." |
-| 结果和预期不一样 | 照实讲出现的结果，不要假装 | "The model is deterministic, but here it shows … — that's exactly the kind of boundary case we discuss in our error analysis." |
-| 观众输入的评论模型答错了 | 承认并联系错误分析 | "Good example — it confuses build quality with performance, which is our most common error." |
-| 同学扫码打不开 | 不等，继续讲 | "The link may be blocked by the campus network — we'll share it after class." |
-| 第 2 个标签页被刷新、报告结果没了 | 不要现场重新生成（要 2 分钟）；跳过这一段，口头说结论 | "On 150 hotel reviews it found 53% positive — the stars say 55% — and rooms and service are the top complaints." |
+| 网页打不开（没网） | 双击 `503 pre/离线演示_Offline_Demo.html`，内容完全一样 | 不用解释，直接继续 |
+| Dot 没出现（个别电脑不支持 WebGL） | 不影响演示：示例回放和报告照常，照讲稿讲，跳过介绍 Dot 的半句 | "This is our demo page. Every answer was recorded from the real model…" |
+| 页面被滚乱 / 点错 | 切到第二个标签页，或刷新（⌘ + R）后点 Try the demo | 不用解释 |
+| 被问"是不是实时的" | 照实说是录的；见问答准备 Q4 | "It replays answers the real model gave on my laptop…" |
 
 ## 彩排检查
 
-- [ ] 点击和讲话的节奏：一句话说完再点下一步，等结果出来再讲
-- [ ] 每次 Analyze 等待约 3–4 秒，讲稿里留出等待时间，不要冷场：可以边等边说"the same model answers twice…"
-- [ ] 整段控制在 1 分 20 秒内
-- [ ] 两个标签页挨着放：第 1 个停在页面顶部（讲演示时点 "Try it live" 跳到演示区），第 2 个是生成好的报告；用 ⌘ + 1 / ⌘ + 2 切换
+- [ ] 点击和讲话的节奏：一句话说完再点下一步，等结果出来再讲（回放一条示例约 4 秒）
+- [ ] 6 分钟版整段控制在 1 分 10 秒内（8 分钟版 1 分 40 秒）
+- [ ] 投影分辨率下 Dot 的气泡不挡住示例按钮和 Summary（气泡 5 秒后会自己让开）
+- [ ] 实时版（`503/汇报/启动演示.command`，用真实模型现场跑）只在课后有人想看时再开，不放进正式演示

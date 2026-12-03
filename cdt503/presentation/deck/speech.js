@@ -67,18 +67,18 @@ module.exports = [
     ],
   },
   {
-    title: "Live demo", speaker: HAN, time: "1:20",
+    title: "Demo", speaker: HAN, time: "1:40",
     say: [
-      "This is running live on this laptop. The same model answers twice: on the left without our adapter, on the right with it.",
-      "A customer says the fruit is great and cheap. The base model invents its own aspect, flavour, which is not on our list. With our adapter, we get Taste and Price, both positive.",
-      "And this is the report a shop owner would see for 150 hotel reviews. 53 percent are positive, close to the star ratings, and the top complaints are rooms and service.",
-      "You can try it yourself. Just scan the QR code. Next, Li Mingtai will show how we tuned it and how well it works.",
+      "This is our demo page, and this is Dot, our guide. Every answer here was recorded from the real model on this laptop, so the page works anywhere, even offline.",
+      "I click a review: the fruit is great and cheap. The same model answers twice. Without our adapter, it invents its own aspect, flavour, which is not on our list, so a program cannot use the answer. With the adapter, we get Taste and Price, both positive, and each opinion is marked in the review.",
+      "Further down is what a shop owner would see: 150 hotel reviews in one report. The summary on top says location gets the best ratings, and rooms and service draw the most complaints.",
+      "The link is on the slide, so you can open it on your phone. Next, Li Mingtai will show how we tuned it and how well it works.",
     ],
     zh: [
-      "这是在这台笔记本上实时运行的。同一个模型回答两次：左边不带我们的适配器，右边带上。",
-      "这位顾客说水果很好、又便宜。原始模型自己编了一个方面叫“味道”，不在我们的清单里。加上适配器之后，得到的是口味和价格，都是好评。",
-      "这是店主看到的 150 条酒店评论的报告。53% 是好评，和星级评分很接近，差评最多的是房间和服务。",
-      "大家也可以自己试，扫这个二维码就行。接下来由 Li Mingtai 介绍我们怎么调参，以及效果怎么样。",
+      "这是我们的演示网页，这位是讲解员 Dot。这里的每个回答都是真实模型在这台笔记本上事先录下的，所以网页在哪里都能打开，没网也行。",
+      "我点一条评论：顾客说水果很好、又便宜。同一个模型回答两次。不带适配器时，它自己编了一个方面叫“味道”，不在我们的清单里，所以程序没法用这个回答。带上适配器，得到的是口味和价格，都是好评，每个观点都在原文里标了出来。",
+      "再往下是店主会看到的东西：150 条酒店评论汇成一份报告。最上面的总结说，位置的评价最好，房间和服务的差评最多。",
+      "链接就在幻灯片上，大家可以用手机打开。接下来由 Li Mingtai 介绍我们怎么调参，以及效果怎么样。",
     ],
   },
   {

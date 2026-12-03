@@ -1,6 +1,6 @@
 # 讲稿：Beyond Star Ratings（8 分钟版，Li Mingtai）
 
-Han Daiyuan：第 1–6 页，约 4:45。Li Mingtai：第 7–9 页，约 2:45。全程约 7:30。
+Han Daiyuan：第 1–6 页，约 5:05。Li Mingtai：第 7–9 页，约 2:45。全程约 7:50。
 
 每页先是整段英文，再是整段中文。问答准备在最后（每题标了主答人）；完整的 22 题见 qa_prep.md。
 
@@ -56,7 +56,17 @@ We hit a few problems. In the second epoch the model started to memorise, so we 
 >
 > **答：** LoRA 保持原有权重不变，在旁边学习一个很小的低秩更新，所以 17 亿参数里我们只训练了 1,700 万个，大约 1%。
 
-### Q4（主答：Li Mingtai）
+### Q4（主答：Han Daiyuan）
+
+**Q:** Is the demo live? How do we know the answers are real?
+
+**A:** The page replays answers that the real model gave on my laptop. We recorded them with a script, and the page shows them exactly as the model wrote them, including the base model's invalid outputs. We use the recorded page on stage because it cannot crash. The live app with the same model is in our code, and we can run it after class.
+
+> **问：** 演示是实时的吗？怎么知道这些回答是真的？
+>
+> **答：** 网页回放的是真实模型在我笔记本上给出的回答。我们用脚本把它们录下来，网页原样显示模型写的内容，包括原始模型那些不合格的输出。上台用录好的网页，是因为它不会出故障。用同一个模型的实时版本在我们的代码里，课后可以现场跑给大家看。
+
+### Q5（主答：Li Mingtai）
 
 **Q:** How do you know the differences between settings are not just random?
 
@@ -66,7 +76,7 @@ We hit a few problems. In the second epoch the model started to memorise, so we 
 >
 > **答：** 我们用不同的随机种子，把默认设置训练了两次、最终设置训练了三次。光是随机性就能让分数变动约 0.02，所以比这小的差距我们都当作打平。学习率的效果比这大：5e-5 的三个种子都超过了默认设置的两个种子。
 
-### Q5（主答：Li Mingtai）
+### Q6（主答：Li Mingtai）
 
 **Q:** Why did the learning rate 2e-4 fail?
 
@@ -76,7 +86,7 @@ We hit a few problems. In the second epoch the model started to memorise, so we 
 >
 > **答：** 一开始步子就太大了。我们用的是恒定学习率、没有预热，而且 MLX 还会把更新乘上固定的系数 20。40 步之内验证损失从 2.6 跳到 7.1，模型只会输出重复的标点。加预热也许有用，但我们没有测试。我们改为把学习率减半到 5e-5，反而得到了最好的结果。
 
-### Q6（主答：Li Mingtai）
+### Q7（主答：Li Mingtai）
 
 **Q:** How does the demo show both models without loading two models?
 
