@@ -24,7 +24,7 @@ from common import ASPECTS  # noqa: E402
 from demo_render import (CSS, HEAD_JS, esc, intro_html, result_card, scanning_card,  # noqa: E402
                          section_head, waiting_card)
 from make_offline_fonts import font_face_css  # noqa: E402
-from offline_guide import GUIDE_CSS, LINES, guide_html, guide_js, sprite_svg  # noqa: E402
+from offline_guide import GUIDE_CSS, LINES, guide_html, guide_js  # noqa: E402
 from report_summary import summary_html  # noqa: E402
 
 RECORDED = os.path.join(ROOT, "cdt503/offline_demo/recorded.json")
@@ -85,9 +85,8 @@ h1, h2, h3, .rl-kpi .big, .rl-eyebrow { font-weight: 800 !important; letter-spac
 .rl-cta .pri { border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
 .rl-cta .pri:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
 .od-hello { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 40px auto 0; max-width: 620px; }
-/* hero 里 Dot 的位置：脚本运行时 Dot 由画布画在这个框里，框里的静态 SVG 只是脚本没跑时的后备 */
-.od-hello-bot { position: relative; width: 208px; height: 208px; flex: none; }
-.od-hello-bot svg { width: 100%; height: 100%; }
+/* hero 里 Dot 的位置：脚本运行时 Dot 由覆盖画布画在这个空框里；没有 WebGL 时框藏起来，只留自我介绍文字 */
+.od-hello-bot { width: 300px; height: 300px; flex: none; }
 .od-hello-say { background: #fff; border: 2px solid var(--ink); border-radius: 18px; padding: 14px 18px; text-align: left;
   font-size: 17px; line-height: 1.5; box-shadow: var(--pop); position: relative; }
 .od-hello-say::before { content: ""; position: absolute; left: -10px; top: 50%; width: 10px; height: 10px;
@@ -133,7 +132,7 @@ details.od-aspects td, details.od-aspects th { text-align: left; padding: 4px 8p
 @media (max-width: 760px) {
   .od-two { grid-template-columns: 1fr; }
   .od-hello { flex-direction: column; gap: 10px; }
-  .od-hello-bot { width: 144px; height: 144px; }
+  .od-hello-bot { width: 180px; height: 180px; }
   .od-hello-say { font-size: 15px; }
   .od-hello-say::before { left: 50%; top: -10px; transform: translateX(-50%); }
   .od-summary p { font-size: 16px; }
@@ -179,7 +178,7 @@ DIVIDER = '<div class="od-divider" aria-hidden="true"></div>'
 
 def _intro():
     """现场页的三段介绍（demo_render.intro_html）加上：hero 里 Dot 的占位框和自我介绍（脚本没跑时的后备）、各板块的讲解员标记。"""
-    hello = (f'<div class="od-hello"><div class="od-hello-bot">{sprite_svg("wave", px=13)}</div>'
+    hello = (f'<div class="od-hello"><div class="od-hello-bot" aria-hidden="true"></div>'
              f'<div class="od-hello-say">{esc(LINES["hero"])}</div></div>')
     h = intro_html().replace(">Try it live<", ">Try the demo<")
     swaps = [

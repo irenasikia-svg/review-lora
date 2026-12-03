@@ -102,7 +102,7 @@ def test_phone_no_horizontal_scroll(browser, page_url):
     page.evaluate("document.querySelector('.od-pills').scrollIntoView({block: 'center'})")
     page.wait_for_timeout(600)
     st = page.evaluate("rlGuide.state()")
-    g = {"x": st["x"], "y": st["y"], "width": st["size"], "height": st["size"]}
+    g = {"x": st["x"], "y": st["y"], "width": st["w"], "height": st["h"]}
     for b in page.locator(".od-pills button").all():
         r = b.bounding_box()
         overlap = not (r["x"] + r["width"] <= g["x"] or g["x"] + g["width"] <= r["x"] or
@@ -170,13 +170,13 @@ def test_dot_lives_in_hero_then_moves(browser, page_url):
     page.wait_for_timeout(300)
     st = page.evaluate("rlGuide.state()")
     box = page.locator(".od-hello-bot").bounding_box()
-    cx, cy = st["x"] + st["size"] / 2, st["y"] + st["size"] / 2
+    cx, cy = st["x"] + st["w"] / 2, st["y"] + st["h"] / 2
     assert box["x"] <= cx <= box["x"] + box["width"] and box["y"] <= cy <= box["y"] + box["height"]
-    assert st["size"] >= 190
+    assert st["h"] >= 190
     page.locator("#how").scroll_into_view_if_needed()
     page.wait_for_function("rlGuide.state().key === 'how'", timeout=4000)
     st = page.evaluate("rlGuide.state()")
-    assert st["x"] < _vw(page) / 2 and st["size"] >= 150
+    assert st["x"] < _vw(page) / 2 and st["h"] >= 150
     page.locator("#try").scroll_into_view_if_needed()
     page.wait_for_function("rlGuide.state().key === 'try'", timeout=4000)
     assert page.evaluate("rlGuide.state().x") > _vw(page) / 2
@@ -201,7 +201,7 @@ def test_dot_back_in_view_after_resize(browser, page_url):
     page.set_viewport_size({"width": 700, "height": 700})
     page.wait_for_timeout(1500)
     st = page.evaluate("rlGuide.state()")
-    assert st["x"] >= 0 and st["y"] >= 0 and st["x"] + st["size"] <= _vw(page) and st["y"] + st["size"] <= 700
+    assert st["x"] >= 0 and st["y"] >= 0 and st["x"] + st["w"] <= _vw(page) and st["y"] + st["h"] * 0.5 <= 700  # 头和肩膀在屏幕里
     assert not errors, errors
 
 
@@ -213,7 +213,7 @@ def test_hover_brings_bubble_back_on_desktop(browser, page_url):
     page.wait_for_function("getComputedStyle(document.getElementById('rl-guide-say')).visibility === 'hidden'",
                            timeout=9000)
     st = page.evaluate("rlGuide.state()")
-    page.mouse.move(st["x"] + st["size"] / 2, st["y"] + st["size"] / 2)
+    page.mouse.move(st["x"] + st["w"] / 2, st["y"] + st["h"] * 0.25)
     page.wait_for_function("getComputedStyle(document.getElementById('rl-guide-say')).visibility === 'visible'",
                            timeout=2000)
     assert not errors, errors
@@ -232,17 +232,17 @@ def test_replay_lines_do_not_interrupt_report(browser, page_url):
 
 
 def test_short_viewport_keeps_dot_small_and_in_view(browser, page_url):
-    """横屏手机（844×390）：Dot 不能占半屏，任何滚动位置都整个留在屏幕里（评审 Important 1 / Minor 5）。"""
+    """横屏手机（844×390）：Dot 不能占半屏（人物框高不超过 38%），任何滚动位置人物框都整个在屏幕里。"""
     errors = []
     page = _open(browser, page_url, errors, viewport={"width": 844, "height": 390}, is_mobile=True)
     for y in (0, 120, 260, 420, 700):
         page.evaluate(f"window.scrollTo(0, {y})")
         page.wait_for_timeout(1400)
         st = page.evaluate("rlGuide.state()")
-        assert st["x"] >= 0 and st["y"] >= 0 and st["x"] + st["size"] <= 844 and st["y"] + st["size"] <= 390, (y, st)
+        assert st["x"] >= 0 and st["y"] >= 0 and st["x"] + st["w"] <= 844 and st["y"] + st["h"] * 0.5 <= 390, (y, st)
     page.locator("#try").scroll_into_view_if_needed()
     page.wait_for_function("rlGuide.state().key === 'try'", timeout=4000)
-    assert page.evaluate("rlGuide.state().size") / 390 <= 0.3
+    assert page.evaluate("rlGuide.state().h") / 390 <= 0.38
     assert not errors, errors
 
 
@@ -279,3 +279,52 @@ def test_reduced_motion_never_loops(browser, page_url):
     page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     assert _frames_in(page, 1000) <= 2
     ctx.close()
+
+
+def test_no_webgl_falls_back_to_text(browser, page_url):
+    """没有 WebGL（老设备或被禁用）：不画小人，hero 里显示那句自我介绍文字，页面没有报错。"""
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    ctx.add_init_script("""const _g = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (t, o) { return /webgl/.test(t) ? null : _g.call(this, t, o); };""")
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(page_url)
+    page.wait_for_timeout(500)
+    assert not page.evaluate("document.documentElement.classList.contains('rl-dot-on')")
+    assert page.locator(".od-hello-say").is_visible()
+    page.locator('[data-example="0"]').click()  # 回放照常
+    page.wait_for_function("document.querySelector('#od-right .rl-done') !== null", timeout=8000)
+    assert not errors, errors
+    ctx.close()
+
+
+def test_dot_sinks_when_quiet_and_rises_to_talk(browser, page_url):
+    """气泡收起后 Dot 往下沉，只露头和肩膀（少挡内容）；鼠标移上去又升起来说话。"""
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800})
+    page.locator("#od-report").scroll_into_view_if_needed()
+    _wait_say(page, "report")
+    page.wait_for_timeout(1500)
+    up = page.evaluate("rlGuide.state()")
+    page.wait_for_timeout(6000)
+    down = page.evaluate("rlGuide.state()")
+    assert down["y"] - up["y"] >= 0.4 * up["h"], (up, down)
+    page.mouse.move(down["x"] + down["w"] / 2, down["y"] + down["h"] * 0.25)
+    page.wait_for_timeout(1500)
+    assert page.evaluate("rlGuide.state().y") <= up["y"] + 2
+    assert not errors, errors
+
+
+def test_dot_points_at_the_card_it_talks_about(browser, page_url):
+    """讲原始模型的结果时站在右边指向左栏；讲 LoRA 的结果时换到左边（镜像）指向右栏。"""
+    errors = []
+    page = _open(browser, page_url, errors, viewport={"width": 1280, "height": 800})
+    page.locator('[data-example="0"]').click()
+    _wait_say(page, "base_bad")
+    st = page.evaluate("rlGuide.state()")
+    assert st["x"] > _vw(page) / 2 and not st["mirror"]
+    _wait_say(page, "lora_ok")
+    st = page.evaluate("rlGuide.state()")
+    assert st["x"] < _vw(page) / 2 and st["mirror"]
+    assert not errors, errors

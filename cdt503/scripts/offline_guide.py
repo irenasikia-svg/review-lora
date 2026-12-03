@@ -1,64 +1,14 @@
-"""离线演示页的点阵讲解员 Dot。
+"""离线演示页的讲解员 Dot：一个 3D 半调半身卡通人。
 
-像素图写成文字（一个字符一种颜色）。页面上 Dot 画在一张盖住整个视口、点击穿透的画布上，由一颗颗粒子组成：
-开头在 hero 的占位框里自我介绍，往下滚时散开飞到各板块旁边讲解；演示回放时由回放脚本调用
-window.rlGuide.say(键) 让它反应。sprite_svg 生成的静态 SVG 是脚本没运行时 hero 里的后备图。
+整个人是一个 3D 模型（头、卷发、身体、手臂由球体和胶囊平滑相连），在 WebGL 里用距离场光线步进渲染，
+同一盏光照亮，再整体转成墨色半调点（越暗点越大），画在一张盖住整个视口、点击穿透的画布上。
+开头在 hero 的占位框里挥手自我介绍；往下滚时点先消散、再在左下 / 右下长出来，指着正在讲的板块；
+演示回放时由回放脚本调用 window.rlGuide.say(键) 让它反应。没有 WebGL 时只显示 hero 里的自我介绍文字。
 """
+import json
+import re
+
 from demo_render import esc
-
-PALETTE = {".": None, "K": "#1D1D1F", "B": "#3B5BDB", "L": "#7C93F2", "W": "#FFFFFF", "P": "#F5A3B5",
-           "Y": "#F2A93B"}
-
-_HEAD = [
-    ".......YY.......",
-    ".......KK.......",
-    "....KKKKKKKK....",
-    "...KBBBBBBBBK...",
-    "...KBWWWWWWBK...",
-    "...KBWKWWKWBK...",
-    "...KBWKWWKWBK...",
-    "...KBPWWWWPBK...",
-    "...KBWWKKWWBK...",
-    "...KBBBBBBBBK...",
-    "....KKKKKKKK....",
-]
-_BODY = [
-    "...KKBBLLBBKK...",
-    "..KBKBBBBBBKBK..",
-    "..KKKBBBBBBKKK..",
-    "....KBBKKBBK....",
-    "....KKK..KKK....",
-]
-
-
-def _frame(**rows):
-    """在站立姿势上替换几行：_frame(r5="...", r12="...")。"""
-    base = _HEAD + _BODY
-    for k, v in rows.items():
-        base[int(k[1:])] = v
-    return base
-
-
-SPRITES = {
-    "idle": _frame(),
-    "blink": _frame(r5="...KBWWWWWWBK...", r6="...KBWKWWKWBK..."),  # 眨眼：眼睛那两行变成一条线
-    "wave": _frame(
-        r4="...KBWWWWWWBKKKK", r5="...KBWKWWKWBKKBK", r6="...KBWKWWKWBKKBK",
-        r7="...KBPWWWWPBKKBK", r8="...KBWWKKWWBKKBK", r9="...KBBBBBBBBKKBK",
-        r10="....KKKKKKKK.KBK", r11="...KKBBLLBBKKKK.", r12="..KBKBBBBBBK....", r13="..KKKBBBBBBK...."),
-    "point": _frame(
-        r5="...KBKWWKWWBK...", r6="...KBKWWKWWBK...",
-        r11="KKKKKBBLLBBKK...", r12="KBBBBBBBBBBKBK..", r13="KKKKKBBBBBBKKK.."),
-    "think": _frame(
-        r0=".......YY....YY.", r1=".......KK......Y", r2="....KKKKKKKK..Y.", r4="...KBWWWWWWBK.Y.",
-        r5="...KBWKWWKWBK...", r6="...KBWWWWWWBK...", r10="....KKKKKBBKK..."),
-    "cheer": _frame(
-        r1=".Y.....KK.....Y.",
-        r4="KKKKBWWWWWWBKKKK", r5="KBKKBWKWWKWBKKBK", r6="KBKKBWKWWKWBKKBK",
-        r7="KBKKBPWKKWPBKKBK", r8="KBKKBWWKKWWBKKBK", r9="KBKKBBBBBBBBKKBK",
-        r10=".KBKKKKKKKKKKBK.", r11="..KKKBBLLBBKKK..", r12="....KBBBBBBK....", r13="....KBBBBBBK...."),
-}
-POSES = ("idle", "blink", "wave", "point", "think", "cheer")
 
 # 台词（英文，和页面一致；不用破折号和分号）
 LINES = {
@@ -75,36 +25,101 @@ LINES = {
     "bye": "Thanks for visiting! The code is on GitHub.",
 }
 POSE_FOR = {"hero": "wave", "how": "point", "results": "cheer", "try": "point", "scan": "think",
-            "base_bad": "point", "base_ok": "idle", "lora_ok": "cheer", "lora_none": "point", "report": "point", "bye": "wave"}
+            "base_bad": "point", "base_ok": "talk", "lora_ok": "cheer", "lora_none": "point", "report": "point",
+            "bye": "wave"}
+
+# 姿势：左右手臂的肩、肘、手（x 向右，y 向上，z 朝向观众；人物宽约 1，头顶约 y = 0.95）。
+# "point" 用左手指向左边；页面上人在左边时整幅画左右镜像，手就指向右边的内容
+_DOWN_L = [[-.36, 0, 0], [-.5, -.3, .03], [-.5, -.66, .06]]
+_DOWN_R = [[.36, 0, 0], [.5, -.3, .03], [.5, -.66, .06]]
+POSES = {
+    "rest":  {"L": _DOWN_L, "R": _DOWN_R, "tilt": 0.0, "mouth": 0.0},
+    "talk":  {"L": _DOWN_L, "R": _DOWN_R, "tilt": 0.04, "mouth": 0.0},
+    "wave":  {"L": _DOWN_L, "R": [[.36, .02, 0], [.6, .2, .06], [.6, .58, .1]], "tilt": -0.08, "mouth": 0.0},
+    "point": {"L": [[-.36, .02, 0], [-.62, .06, .14], [-.88, .16, .2]], "R": _DOWN_R, "tilt": 0.06, "mouth": 0.0},
+    "think": {"L": _DOWN_L, "R": [[.36, 0, 0], [.3, -.26, .26], [.1, .24, .32]], "tilt": 0.12, "mouth": 0.0},
+    "cheer": {"L": [[-.36, .02, 0], [-.6, .24, .05], [-.58, .62, .08]],
+              "R": [[.36, .02, 0], [.6, .24, .05], [.58, .62, .08]], "tilt": 0.0, "mouth": 1.0},
+}
+
+# 片元着色器：距离场画 3D 人，输出每个点的亮度（没打到人时 alpha = 0）。五官画在头的正面，不画轮廓线
+FRAG = """
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 uRes, uMin, uMax;
+uniform vec3 uLS, uLE, uLH, uRS, uRE, uRH, uLF;
+uniform float uTilt, uMouth, uBlink;
+float smin(float a, float b, float k){ float h = clamp(.5 + .5 * (b - a) / k, 0., 1.); return mix(b, a, h) - k * h * (1. - h); }
+float sph(vec3 p, vec3 c, float r){ return length(p - c) - r; }
+float cap(vec3 p, vec3 a, vec3 b, float r){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); return length(pa - ba * h) - r; }
+float ell(vec3 p, vec3 c, vec3 r){ vec3 q = (p - c) / r; float k0 = length(q), k1 = length(q / r); return k0 * (k0 - 1.) / k1; }
+vec3 hs(vec3 p){ vec3 q = p - vec3(0., .16, 0.); float c = cos(uTilt), s = sin(uTilt); q.xy = mat2(c, -s, s, c) * q.xy; return q + vec3(0., .22, 0.); }
+float hair(vec3 h){
+  float d = ell(h, vec3(0., .66, -.04), vec3(.31, .22, .29));
+  d = smin(d, sph(h, vec3(-.17, .73, .19), .1), .05);  d = smin(d, sph(h, vec3(0., .77, .21), .1), .05);
+  d = smin(d, sph(h, vec3(.17, .73, .19), .1), .05);   d = smin(d, sph(h, vec3(-.09, .78, .17), .09), .05);
+  d = smin(d, sph(h, vec3(.09, .78, .17), .09), .05);  d = smin(d, sph(h, vec3(-.27, .66, .03), .1), .05);
+  d = smin(d, sph(h, vec3(.27, .66, .03), .1), .05);   d = smin(d, sph(h, vec3(-.14, .86, .02), .11), .05);
+  d = smin(d, sph(h, vec3(.14, .86, .02), .11), .05);  d = smin(d, sph(h, vec3(0., .89, -.02), .11), .05);
+  return d;
+}
+vec2 map(vec3 p){
+  vec3 h = hs(p);
+  float head = ell(h, vec3(0., .55, 0.), vec3(.30, .285, .28));
+  head = smin(head, min(sph(h, vec3(-.29, .52, 0.), .06), sph(h, vec3(.29, .52, 0.), .06)), .04);
+  head = smin(head, cap(p, vec3(0., .1, 0.), vec3(0., .3, 0.), .1), .06);
+  float hr = hair(h);
+  float body = ell(p, vec3(0., -.34, -.02), vec3(.48, .5, .29));
+  body = smin(body, cap(p, vec3(-.3, 0., 0.), vec3(.3, 0., 0.), .13), .14);
+  body = smin(body, cap(p, uLS, uLE, .078), .07); body = smin(body, cap(p, uLE, uLH, .072), .03);
+  body = smin(body, cap(p, uRS, uRE, .078), .07); body = smin(body, cap(p, uRE, uRH, .072), .03);
+  body = smin(body, length(vec2(length(p.xz - vec2(0., .02)) - .14, p.y - .1)) - .045, .03);
+  float hand = min(sph(p, uLH, .074), sph(p, uRH, .074));
+  if (length(uLF) > 0.) hand = smin(hand, cap(p, uLH, uLH + uLF, .028), .02);
+  vec2 r = vec2(body, 3.);
+  if (head < r.x) r = vec2(head, 1.);
+  if (hand < r.x) r = vec2(hand, 1.);
+  if (hr < r.x) r = vec2(hr, 2.);
+  return r;
+}
+vec3 nrm(vec3 p){ vec2 e = vec2(.002, 0.); return normalize(vec3(map(p + e.xyy).x - map(p - e.xyy).x, map(p + e.yxy).x - map(p - e.yxy).x, map(p + e.yyx).x - map(p - e.yyx).x)); }
+float ao(vec3 p, vec3 n){ float o = 0., w = 1.; for (int i = 1; i <= 4; i++){ float t = .04 * float(i); o += w * (t - map(p + n * t).x); w *= .6; } return clamp(1. - 2.2 * o, 0., 1.); }
+void main(){
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec3 ro = vec3(mix(uMin, uMax, uv), 2.), rd = vec3(0., 0., -1.);
+  float t = 0.; vec2 m = vec2(1e9, 0.);
+  for (int i = 0; i < 90; i++){ m = map(ro + rd * t); if (m.x < .001 || t > 4.) break; t += m.x; }
+  if (m.x > .002){ gl_FragColor = vec4(0.); return; }
+  vec3 p = ro + rd * t, n = nrm(p), L = normalize(vec3(-.45, .62, .64));
+  float alb = m.y == 1. ? .98 : (m.y == 2. ? .3 : .74);
+  if (m.y == 1.) {
+    vec3 h = hs(p);
+    if (h.z > .12 && h.y > .3) {
+      for (int k = 0; k < 2; k++){
+        vec2 c = vec2(k == 0 ? -.105 : .105, .56);
+        if (length((h.xy - c) / vec2(.043, .056 * (1. - .85 * uBlink))) < 1.) alb = .16;
+        if (uBlink < .5 && length(h.xy - c - vec2(-.016, .024)) < .0085) alb = 1.;
+        if (length((h.xy - vec2(k == 0 ? -.185 : .185, .465)) / vec2(.05, .032)) < 1.) alb *= .9;
+      }
+      vec2 mq = h.xy - vec2(0., .445);
+      if (uMouth > .1) { if (length(mq / vec2(.05, .036 * uMouth)) < 1. && mq.y < .012) alb = .32; }
+      else { float r = length(h.xy - vec2(0., .49)); if (r > .052 && r < .064 && h.y < .465) alb = .5; }
+    }
+  }
+  float dif = clamp(dot(n, L), 0., 1.), amb = .62 + .12 * n.y;
+  float rim = pow(1. - clamp(n.z, 0., 1.), 2.2);
+  float tone = alb * (.48 * dif + amb) * ao(p, n) * (1. - .42 * rim);
+  gl_FragColor = vec4(vec3(clamp(tone, 0., 1.)), 1.);
+}
+"""
 
 
-def sprite_svg(pose, px=6, cls=""):
-    rects = []
-    for y, row in enumerate(SPRITES[pose]):
-        x = 0
-        while x < 16:
-            ch = row[x]
-            run = 1
-            while x + run < 16 and row[x + run] == ch:
-                run += 1
-            if PALETTE[ch]:
-                rects.append(f'<rect x="{x}" y="{y}" width="{run}" height="1" fill="{PALETTE[ch]}"/>')
-            x += run
-    c = f' class="{esc(cls)}"' if cls else ""
-    return (f'<svg{c} viewBox="0 0 16 16" width="{16 * px}" height="{16 * px}" shape-rendering="crispEdges" '
-            f'aria-hidden="true" data-pose="{pose}">{"".join(rects)}</svg>')
-
-
-# 讲话时循环的帧（手臂动作）；张嘴时额外画成描边色的格子（所有姿势的嘴都在第 7–8 行第 7–8 列）
-GESTURES = {"wave": ["wave", "idle"], "point": ["point", "idle"], "cheer": ["cheer", "wave"],
-            "think": ["think"], "idle": ["idle", "point"]}
-MOUTH_OPEN = [(7, 7), (7, 8)]
-
-
-def sprite_data():
-    """画布脚本要的全部数据。"""
-    return {"sprites": SPRITES, "palette": PALETTE, "gestures": GESTURES, "mouth": MOUTH_OPEN,
-            "lines": LINES, "pose_for": POSE_FOR}
+def guide_data():
+    """写进页面给脚本用的数据。"""
+    return {"poses": POSES, "lines": LINES, "pose_for": POSE_FOR, "frag": FRAG}
 
 
 def guide_html():
@@ -119,49 +134,70 @@ GUIDE_CSS = """
   max-width: 270px; background: #fff; color: #1D1D1F; border: 2px solid #1D1D1F; border-radius: 16px;
   padding: 10px 14px; font-size: 14.5px; line-height: 1.5; box-shadow: 4px 4px 0 rgba(29,29,31,.13);
   transition: opacity .3s, visibility .3s; }
-/* 说完几秒后气泡让开（faded）；桌面上鼠标移到 Dot 身上会再出现 */
 .rl-guide-say.faded { opacity: 0; visibility: hidden; }
-html:not(.rl-dot-on) #rl-dot, html:not(.rl-dot-on) .rl-guide-say { display: none; }
-/* 脚本在跑时 hero 里静态的 Dot 和那句话交给画布和气泡（避免读屏软件读两遍） */
-html.rl-dot-on .od-hello-bot > svg { visibility: hidden; }
+html:not(.rl-dot-on) #rl-dot, html:not(.rl-dot-on) .rl-guide-say, html:not(.rl-dot-on) .od-hello-bot { display: none; }
 html.rl-dot-on .od-hello-say { display: none; }
 @media (max-width: 760px) { .rl-guide-say { max-width: min(240px, 64vw); font-size: 13px; padding: 8px 11px; } }
 @media (prefers-reduced-motion: reduce) { .rl-guide-say { transition: none; } }
 """
+# CSS 说明（不写进页面，免得注释里的中文被算进字体子集）：
+# - faded：说完 5 秒后气泡让开；桌面上鼠标移到 Dot 身上会再出现
+# - 没有 rl-dot-on（没有 WebGL 或脚本出错）：画布、气泡、hero 空框都藏起来，只留 hero 里的自我介绍文字
+# - 有 rl-dot-on：hero 里那句自我介绍交给气泡说（避免读屏软件读两遍）
 
-# 画布脚本：Dot 由 16×16 颗粒子组成（每格一颗小圆角方块，之间留缝）。
-# - 位置：hero 占位框在视野里时画在框里（大号）；否则桌面按板块在左下 / 右下，手机一直在右下角
-# - 换板块：粒子散开、错开时间飞到新位置重新拼好；滚动造成的位移直接跟随（不散）
-# - 讲话：气泡显示时循环手臂动作、嘴一张一合、轻微上下浮动；气泡收起后站着，偶尔眨眼
-# - 回放：读评论时头顶 "?" 粒子绕圈；LoRA 答对时粒子像彩纸炸开
-# - 减少动态效果：不散、不飞、不浮动、不闪烁、不循环动作，直接换位置和姿势
-# - 整段包在 try 里；出错时 html 上没有 rl-dot-on，hero 里的静态 Dot 照常显示
+# 渲染和调度脚本（写进页面前会去掉注释）：
+# - 每帧：关节向目标姿势平滑过渡，加上讲话动作（张嘴、点头、手晃、挥手、眨眼），WebGL 在一张小画布上
+#   渲染（一个点一格），读回亮度，在全屏画布上画墨色圆点；人在左边时左右镜像
+# - 位置：hero 的占位框能整个放下人物框时在框里；否则桌面按板块左下 / 右下（讲哪张卡片就站在另一边指着它），
+#   手机和矮屏一直在右下；讲话时整个半身露出来，不讲话时往下沉，只露头和肩膀，少挡内容
+# - 换位置：点按各自的随机阈值先消散、再在新位置长出来
+# - 讲话、换位置、彩点、读评论、刚滚动时每帧画；站定又不说话时约 8 帧/秒；标签页在后台时全停
+# - 减少动态效果：不过渡、不消散、不做讲话动作，只在有变化时画
+# - 没有 WebGL、编译失败、上下文丢失或任何报错：去掉 rl-dot-on，回到 hero 里的文字
 GUIDE_JS = r"""<script>
 (function () {
+  var root = document.documentElement, raf = 0, sleepTimer = 0, calmTimer = 0;
+  function off() {
+    root.classList.remove("rl-dot-on");
+    cancelAnimationFrame(raf); raf = 0; clearTimeout(sleepTimer); clearInterval(calmTimer);
+    window.rlGuide = { say: function () {}, state: function () { return { key: "off", settled: true, x: 0, y: 0, w: 0, h: 0, size: 0 }; } };
+  }
   try {
     var D = __DATA__;
     var cv = document.getElementById("rl-dot"), ctx = cv.getContext("2d"), say = document.getElementById("rl-guide-say");
     var slot = document.querySelector(".od-hello-bot");
+    var glc = document.createElement("canvas");
+    var gl = glc.getContext("webgl", { antialias: false, premultipliedAlpha: false }) || glc.getContext("experimental-webgl");
+    if (!gl || !ctx) throw new Error("no webgl");
+    function sh(type, src) {
+      var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error("shader"); return s;
+    }
+    var prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, "attribute vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }"));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, D.frag));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error("link");
+    gl.useProgram(prog);
+    var vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    var al = gl.getAttribLocation(prog, "a"); gl.enableVertexAttribArray(al); gl.vertexAttribPointer(al, 2, gl.FLOAT, false, 0, 0);
+    var U = {};
+    ["uRes", "uMin", "uMax", "uLS", "uLE", "uLH", "uRS", "uRE", "uRH", "uLF", "uTilt", "uMouth", "uBlink"].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+    glc.addEventListener("webglcontextlost", function (e) { e.preventDefault(); off(); });
+    root.classList.add("rl-dot-on");
+
+    var X0 = -1.12, X1 = 1.12, Y0 = -0.66, Y1 = 1.02, ASPECT = (X1 - X0) / (Y1 - Y0);
     var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var REPLAY = { scan: 1, base_bad: 1, base_ok: 1, lora_ok: 1, lora_none: 1 };
-    var CONFETTI = ["#3B5BDB", "#F2A93B", "#2E9E6A", "#E0603F", "#7C93F2"];
-    var FADE_MS = 5000, TRAVEL_MS = 950, FACE = "#E3E8FA";  // 脸用浅蓝：纯白粒子在暖白底上看不见
-    var mode = null;  // hero / left / right：换了就让粒子飞过去
-    var W = 0, H = 0, dpr = 1, key = "hero", pose = D.pose_for.hero, frame = pose;
-    var talking = false, fadeTimer = null, travelT0 = -1e9, settled = true, sparks = [], last = 0, raf = 0;
-    var mouthOpen = false, gestureI = 0, lastGesture = 0, lastMouth = 0, lastBlink = 0, blinkUntil = 0;
-    var box = { x: 0, y: 0, size: 0 };
-    document.documentElement.classList.add("rl-dot-on");
+    var FADE_MS = 5000, OUT_MS = 260, IN_MS = 360;
+    var W = 0, H = 0, dpr = 1, cols = 0, rows = 0, px = null, hashes = null;
+    var key = "hero", poseName = D.pose_for.hero, talking = false, fadeTimer = 0, last = 0;
+    var box = null, mode = null, mirror = false, trans = null, settled = true, sparks = [], awakeUntil = 0;
+    var blinkUntil = 0, nextBlink = 2500, sink = 0;
+    var cur = JSON.parse(JSON.stringify(D.poses[poseName]));
 
-    // 256 颗粒子，一格一颗；from 是这次飞行的起点，delay / arc 让每颗走不同的时间和弧线
-    var P = [];
-    for (var r = 0; r < 16; r++) for (var c = 0; c < 16; c++)
-      P.push({ r: r, c: c, x: 0, y: 0, fx: 0, fy: 0, delay: Math.random() * 0.35, arc: (Math.random() - 0.5) * 2,
-               ph: Math.random() * 6.283 });
-
-    // 窄屏或矮屏（横屏手机）都按手机处理：小号 Dot、一直在右下角（评审 Important 1）
-    var phone = function () { return W < 760 || H < 520; };
-    var fit16 = function (want, frac) { return Math.min(want, Math.max(64, Math.floor(H * frac / 16) * 16)); };
+    var compact = function () { return W < 760 || H < 520; };
     var trySec = document.querySelector('[data-guide="try"]');
     function tryActive() {
       if (!trySec) return false;
@@ -170,146 +206,162 @@ GUIDE_JS = r"""<script>
     }
     function resize() {
       dpr = Math.min(2, window.devicePixelRatio || 1);
-      W = document.documentElement.clientWidth; H = window.innerHeight;
+      W = root.clientWidth; H = window.innerHeight;
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
       cv.style.width = W + "px"; cv.style.height = H + "px";
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
+    function figH() { return compact() ? Math.min(150, Math.floor(H * 0.36)) : Math.min(300, Math.floor(H * 0.42)); }
     function heroBox() {
-      // 只有整个 Dot 放得进屏幕时才待在 hero 的框里，否则去角落（评审 Minor 5：框只露一条边时 Dot 会飞到屏幕外）
       if (!slot) return null;
-      var b = slot.getBoundingClientRect(), hs = fit16(phone() ? 144 : 208, 0.4);  // 16 的整数倍，粒子落在整像素上才不糊
-      var x = b.left + b.width / 2 - hs / 2, y = b.top + b.height / 2 - hs / 2;
-      return (y >= 0 && y + hs <= H && x >= 0 && x + hs <= W) ? { x: x, y: y, size: hs } : null;
+      var b = slot.getBoundingClientRect(), h = figH() * (compact() ? 1.15 : 1), w = h * ASPECT;
+      var x = b.left + b.width / 2 - w / 2, y = b.top + b.height / 2 - h / 2;
+      return (y >= 0 && y + h <= H && x >= 0 && x + w <= W) ? { x: x, y: y, w: w, h: h } : null;
     }
     function target() {
       var hb = key === "hero" ? heroBox() : null;
-      if (hb) return hb;
-      var s = fit16(phone() ? 96 : 176, 0.28);
-      var left = !phone() && (key === "how" || key === "report");
-      return { x: left ? 16 : W - s - (phone() ? 8 : 16), y: H - s - (phone() ? 12 : 20), size: s };
+      if (hb) return { box: hb, mode: "hero" };
+      var h = figH(), w = h * ASPECT, pad = compact() ? 4 : 12;
+      var left = !compact() && (key === "how" || key === "report" || key === "lora_ok" || key === "lora_none");
+      return { box: { x: left ? pad : W - w - pad, y: H - h, w: w, h: h }, mode: left ? "left" : "right" };
     }
-    function cellPos(p, b) { var k = b.size / 16; return { x: b.x + p.c * k, y: b.y + p.r * k }; }
 
-    function startTravel(now) {
-      if (calm) return;
-      P.forEach(function (p) { p.fx = p.x; p.fy = p.y; });
-      travelT0 = now; settled = false;
-    }
-    function burst() {
-      if (calm) return;
-      for (var i = 0; i < 30; i++)
-        sparks.push({ x: box.x + box.size / 2, y: box.y + box.size * 0.2, vx: (Math.random() - 0.5) * 420,
-                      vy: -160 - Math.random() * 320, life: 1, col: CONFETTI[i % CONFETTI.length] });
-    }
     function speak() {
       say.classList.remove("faded"); talking = true;
       clearTimeout(fadeTimer);
-      fadeTimer = setTimeout(function () { say.classList.add("faded"); talking = false; frame = "idle"; }, FADE_MS);
+      fadeTimer = setTimeout(function () { say.classList.add("faded"); talking = false; poseName = "rest"; wake(); }, FADE_MS);
     }
     var api = {
       say: function (k) {
         if (!D.lines[k]) return;
-        // 回放的台词只在演示区说；用户已经滚到别处时不打断（评审 Minor 5）。
-        // 点示例时页面会先滚动，板块观察器稍后才报 "try"，所以也看演示区是否正在屏幕中间
         if (REPLAY[k] && !(key === "try" || REPLAY[key] || tryActive())) return;
-        key = k; pose = D.pose_for[k]; frame = pose; gestureI = 0;
+        key = k; poseName = D.pose_for[k];
         say.textContent = D.lines[k];
         speak();
-        if (k === "lora_ok" || k === "results") burst();
-        draw(performance.now());
-        wake();
+        if (k === "lora_ok" || k === "results") sparks.push({ t0: performance.now() });
+        frame(performance.now()); wake();
       },
       state: function () {
-        return { key: key, pose: frame, x: box.x, y: box.y, size: box.size, settled: settled };
+        var b = box || { x: 0, y: 0, w: 0, h: 0 };
+        return { key: key, pose: poseName, x: b.x, y: b.y, w: b.w, h: b.h, size: b.h, settled: settled, mirror: mirror };
       }
     };
     window.rlGuide = api;
 
+    function ease(a, b, k) { return a + (b - a) * k; }
+    function stepPose(dt) {
+      var tgt = D.poses[poseName], k = calm ? 1 : 1 - Math.exp(-dt * 9), done = true;
+      ["L", "R"].forEach(function (s) {
+        for (var j = 0; j < 3; j++) for (var c = 0; c < 3; c++) {
+          cur[s][j][c] = ease(cur[s][j][c], tgt[s][j][c], k);
+          if (Math.abs(cur[s][j][c] - tgt[s][j][c]) > 0.004) done = false;
+        }
+      });
+      cur.tilt = ease(cur.tilt, tgt.tilt, k); cur.mouth = ease(cur.mouth, tgt.mouth, k);
+      return done;
+    }
+    function uniforms(t, now) {
+      var L = cur.L.map(function (v) { return v.slice(); }), R = cur.R.map(function (v) { return v.slice(); });
+      var tilt = cur.tilt, mouth = cur.mouth;
+      if (!calm) {
+        if (talking) {
+          mouth = Math.max(mouth, 0.3 + 0.45 * Math.abs(Math.sin(t * 9)));
+          tilt += 0.05 * Math.sin(t * 2.3);
+          if (poseName === "wave") { R[2][0] += 0.08 * Math.sin(t * 9); R[1][0] += 0.03 * Math.sin(t * 9); }
+          if (poseName === "point") { L[2][1] += 0.03 * Math.sin(t * 4); L[1][1] += 0.015 * Math.sin(t * 4); }
+        } else { tilt += 0.015 * Math.sin(t * 1.3); }
+      }
+      if (!calm && now > nextBlink) { blinkUntil = now + 140; nextBlink = now + 2600 + Math.random() * 2400; }
+      gl.uniform3fv(U.uLS, L[0]); gl.uniform3fv(U.uLE, L[1]); gl.uniform3fv(U.uLH, L[2]);
+      gl.uniform3fv(U.uRS, R[0]); gl.uniform3fv(U.uRE, R[1]); gl.uniform3fv(U.uRH, R[2]);
+      gl.uniform3fv(U.uLF, poseName === "point" ? [-0.13, 0.02, 0.01] : [0, 0, 0]);
+      gl.uniform1f(U.uTilt, tilt); gl.uniform1f(U.uMouth, mouth); gl.uniform1f(U.uBlink, now < blinkUntil ? 1 : 0);
+    }
+    function renderTones(b) {
+      var cell = compact() ? 3.2 : 4, c = Math.max(24, Math.round(b.w / cell)), r = Math.max(18, Math.round(b.h / cell));
+      if (c !== cols || r !== rows) {
+        cols = c; rows = r; glc.width = c; glc.height = r; px = new Uint8Array(c * r * 4);
+        hashes = new Float32Array(c * r);
+        for (var i = 0; i < hashes.length; i++) { var s = Math.sin(i * 12.9898) * 43758.5453; hashes[i] = s - Math.floor(s); }
+      }
+      gl.viewport(0, 0, cols, rows);
+      gl.uniform2f(U.uRes, cols, rows); gl.uniform2f(U.uMin, X0, Y0); gl.uniform2f(U.uMax, X1, Y1);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    }
+    function drawDots(b, flip, presence, lift) {
+      var cw = b.w / cols, ch = b.h / rows, path = new Path2D();
+      for (var y = 0; y < rows; y++) {
+        var fade = Math.min(1, (rows - y) / (rows * 0.3));
+        for (var x = 0; x < cols; x++) {
+          var i = ((rows - 1 - y) * cols + x) * 4;
+          if (px[i + 3] < 128) continue;
+          var dark = Math.pow(Math.min(1, (1 - px[i] / 255) * 1.12), 1.5) * fade;
+          if (presence < 1) dark *= Math.max(0, Math.min(1, (presence - 0.7 * hashes[y * cols + x]) / 0.3));
+          if (dark < 0.04) continue;
+          var rad = Math.min(cw, ch) * 0.5 * Math.sqrt(dark) * 1.08;
+          var cx = b.x + ((flip ? cols - 1 - x : x) + 0.5) * cw, cy = b.y + lift + (y + 0.5) * ch;
+          path.moveTo(cx + rad, cy); path.arc(cx, cy, rad, 0, 6.2832);
+        }
+      }
+      ctx.fill(path);
+    }
     function placeBubble() {
+      if (!box) return;
       var bw = say.offsetWidth, bh = say.offsetHeight, x, y;
-      if (phone()) {
-        if (key === "hero") { x = W / 2 - bw / 2; y = box.y + box.size + 6; }
-        else { x = box.x + box.size - bw; y = box.y - bh + box.size * 0.12; }
-      } else if (box.x > W / 2) { x = box.x - bw - 4; y = box.y + box.size * 0.3 - bh / 2; }
-      else { x = box.x + box.size + 4; y = box.y + box.size * 0.3 - bh / 2; }
+      if (compact() && mode !== "hero") { x = box.x + box.w * 0.62 - bw; y = box.y - bh + box.h * 0.06; }
+      else if (mode === "hero") { x = box.x + box.w * 0.7; y = box.y + box.h * 0.04; }
+      else if (mode === "right") { x = box.x + box.w * 0.33 - bw; y = box.y + box.h * 0.02; }
+      else { x = box.x + box.w * 0.67; y = box.y + box.h * 0.02; }
       x = Math.max(8, Math.min(W - bw - 8, x)); y = Math.max(8, Math.min(H - bh - 8, y));
       say.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px)";
     }
 
-    function draw(now) {
+    function frame(now) {
       var dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
-      var t = now / 1000;
-      var tb = target(); box = tb;
-      var m = (key === "hero" && heroBox()) ? "hero" : (tb.x > W / 2 ? "right" : "left");
-      if (mode !== null && m !== mode) startTravel(now);
-      mode = m;
-      // 讲话动作：手臂循环、嘴一张一合；不讲话时偶尔眨眼
-      if (!calm && talking && now - lastGesture > 650) {
-        var g = D.gestures[pose] || [pose]; gestureI = (gestureI + 1) % g.length; frame = g[gestureI]; lastGesture = now;
-      }
-      if (!calm && talking && now - lastMouth > 170) { mouthOpen = !mouthOpen; lastMouth = now; }
-      if (!talking) mouthOpen = false;
-      var shown = frame;
-      if (!calm && !talking && now - lastBlink > 3800) { blinkUntil = now + 150; lastBlink = now; }
-      if (!talking && now < blinkUntil && frame === "idle") shown = "blink";
-      var bob = calm ? 0 : Math.round(Math.sin(t * (talking ? 7 : 2)) * tb.size / 16 * (talking ? 0.45 : 0.2));
-      var tt = tb; if (bob) tt = { x: tb.x, y: tb.y + bob, size: tb.size };
-
-      var k = tb.size / 16, travel = Math.min(1, (now - travelT0) / TRAVEL_MS), done = true;
+      var t = now / 1000, tg = target();
+      if (mode !== null && tg.mode !== mode && !calm) trans = { from: box, flip: mirror, t0: now };
+      mode = tg.mode; mirror = mode === "left";
+      var want = (mode === "hero" || talking) ? 0 : tg.box.h * (compact() ? 0.45 : 0.5);
+      sink = calm ? want : sink + (want - sink) * (1 - Math.exp(-dt * 6));
+      if (Math.abs(sink - want) < 0.5) sink = want;
+      box = { x: tg.box.x, y: tg.box.y + sink, w: tg.box.w, h: tg.box.h };
+      var posed = stepPose(dt) && sink === want;
+      uniforms(t, now);
       ctx.clearRect(0, 0, W, H);
-      // 影子
-      ctx.fillStyle = "rgba(29,29,31," + (0.13 * (calm ? 1 : Math.min(1, Math.max(0, travel)))).toFixed(3) + ")";
-      ctx.beginPath(); ctx.ellipse(tb.x + tb.size / 2, tb.y + tb.size + k * 0.6, tb.size * 0.28, k * 0.7, 0, 0, 6.283); ctx.fill();
-      var rows = D.sprites[shown], mouth = {};
-      if (mouthOpen) D.mouth.forEach(function (m) { mouth[m[0] * 16 + m[1]] = 1; });
-      for (var i = 0; i < P.length; i++) {
-        var p = P[i], ch = mouth[p.r * 16 + p.c] ? "K" : rows[p.r][p.c], col = ch === "W" ? FACE : D.palette[ch];
-        var to = cellPos(p, tt);
-        if (calm || travel >= 1) { p.x = to.x; p.y = to.y; }
-        else {
-          var u = Math.max(0, Math.min(1, (travel - p.delay * 0.6) / (1 - p.delay * 0.6))), e = u * u * (3 - 2 * u);
-          var dx = to.x - p.fx, dy = to.y - p.fy, len = Math.sqrt(dx * dx + dy * dy) || 1;
-          var bend = Math.sin(Math.PI * u) * p.arc * Math.min(160, len * 0.35);
-          p.x = p.fx + dx * e - dy / len * bend; p.y = p.fy + dy * e + dx / len * bend;
-          if (u < 1) done = false;
-        }
-        if (!col) continue;  // 像素画换帧是瞬间的，不做淡入淡出（半透明的格子会显得花）
-        // LED 一样的轻微闪烁，只给彩色粒子；黑色描边保持实心
-        ctx.globalAlpha = (calm || ch === "K") ? 1 : 0.94 + 0.06 * Math.sin(t * 3 + p.ph);
-        ctx.fillStyle = col;
-        var s = Math.max(2, Math.round(k * 0.78)), o = Math.round((k - s) / 2), px = Math.round(p.x) + o, py = Math.round(p.y) + o;
-        ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(px, py, s, s, Math.max(1, s * 0.25)); else ctx.rect(px, py, s, s);
-        ctx.fill();
+      ctx.fillStyle = "#1D1D1F";
+      var lift = calm ? 0 : Math.round(Math.sin(t * (talking ? 3 : 1.6)) * (talking ? 2 : 1));
+      if (trans && now - trans.t0 < OUT_MS + IN_MS) {
+        var e = now - trans.t0;
+        renderTones(e < OUT_MS ? trans.from : box);
+        if (e < OUT_MS) drawDots(trans.from, trans.flip, 1 - e / OUT_MS, 0);
+        else drawDots(box, mirror, (e - OUT_MS) / IN_MS, lift);
+        settled = false;
+      } else {
+        trans = null;
+        renderTones(box); drawDots(box, mirror, 1, lift);
+        settled = posed || calm;
       }
-      ctx.globalAlpha = 1;
-      if (travel >= 1 || calm) settled = true; else settled = done;
-      // "?" 粒子绕头转（读评论时）
-      if (key === "scan") {
-        for (var q = 0; q < 3; q++) {
-          var ang = (calm ? 0 : t * 2.4) + q * 2.094, cx = tb.x + tb.size / 2 + Math.cos(ang) * tb.size * 0.46,
-              cy = tb.y + tb.size * 0.28 + Math.sin(ang) * tb.size * 0.16;
-          ctx.fillStyle = "#F2A93B"; ctx.fillRect(cx - k * 0.35, cy - k * 0.35, k * 0.7, k * 0.7);
+      sparks = sparks.filter(function (s) { return now - s.t0 < 1100; });
+      if (!calm) sparks.forEach(function (s) {
+        var a = (now - s.t0) / 1100;
+        for (var i = 0; i < 18; i++) {
+          var ang = i * 0.349 + 0.2, sp = box.h * (0.25 + (i % 3) * 0.1) * a;
+          var sx = box.x + box.w / 2 + Math.cos(ang) * sp, sy = box.y + box.h * 0.12 - Math.sin(ang) * sp * 0.8 + box.h * 0.5 * a * a;
+          ctx.globalAlpha = 1 - a * a; ctx.beginPath(); ctx.arc(sx, sy, box.h * 0.006 * (1 + (i % 2)), 0, 6.2832); ctx.fill();
         }
-      }
-      // 彩纸
-      sparks = sparks.filter(function (s) { return s.life > 0; });
-      sparks.forEach(function (s) {
-        s.vy += 620 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt * 0.9;
-        ctx.globalAlpha = Math.max(0, s.life); ctx.fillStyle = s.col; ctx.fillRect(s.x, s.y, k * 0.6, k * 0.6);
+        ctx.globalAlpha = 1;
       });
-      ctx.globalAlpha = 1;
       placeBubble();
+      return posed;
     }
-    // 动画调度：讲话、飞行、彩纸、读评论、刚滚动过时每帧画；Dot 站定又不说话时降到约 8 帧/秒（手机省电）；
-    // 标签页在后台时全停；减少动态效果时从不启动循环，只在有变化时画
-    var sleepTimer = 0, awakeUntil = 0;
-    function idleNow(now) { return settled && !talking && !sparks.length && key !== "scan" && now > awakeUntil; }
+    function idleNow(now, posed) { return posed && settled && !talking && !sparks.length && key !== "scan" && now > awakeUntil; }
     function loop(now) {
-      raf = 0; draw(now);
+      raf = 0;
+      var posed;
+      try { posed = frame(now); } catch (e) { off(); return; }
       if (document.hidden) return;
-      if (idleNow(now)) sleepTimer = setTimeout(function () { sleepTimer = 0; raf = requestAnimationFrame(loop); }, 120);
+      if (idleNow(now, posed)) sleepTimer = setTimeout(function () { sleepTimer = 0; raf = requestAnimationFrame(loop); }, 120);
       else raf = requestAnimationFrame(loop);
     }
     function wake() {
@@ -320,21 +372,17 @@ GUIDE_JS = r"""<script>
     }
 
     resize();
-    window.addEventListener("resize", function () { resize(); draw(performance.now()); wake(); });
-    window.addEventListener("scroll", function () { if (calm) draw(performance.now()); else wake(); }, { passive: true });
+    window.addEventListener("resize", function () { resize(); frame(performance.now()); wake(); });
+    window.addEventListener("scroll", function () { if (calm) frame(performance.now()); else wake(); }, { passive: true });
     document.addEventListener("visibilitychange", function () {
       if (document.hidden) { cancelAnimationFrame(raf); raf = 0; clearTimeout(sleepTimer); sleepTimer = 0; }
       else { last = 0; wake(); }
     });
-    if (calm) setInterval(function () { draw(performance.now()); }, 500);
-    else raf = requestAnimationFrame(loop);
-    // 桌面：鼠标移到 Dot 身上时气泡重新出现（覆盖层不接收点击，所以用坐标判断）
     document.addEventListener("mousemove", function (e) {
-      if (e.clientX >= box.x && e.clientX <= box.x + box.size && e.clientY >= box.y && e.clientY <= box.y + box.size &&
-          say.classList.contains("faded")) speak();
+      if (!box) return;
+      var inX = e.clientX >= box.x + box.w * 0.28 && e.clientX <= box.x + box.w * 0.72, inY = e.clientY >= box.y && e.clientY <= H;
+      if (inX && inY && say.classList.contains("faded")) speak();
     }, { passive: true });
-
-    // 板块进入视野中间时换台词；页面滚到底时说再见
     var io = new IntersectionObserver(function (es) {
       es.forEach(function (e) {
         var k2 = e.target.dataset.guide;
@@ -343,19 +391,17 @@ GUIDE_JS = r"""<script>
     }, { rootMargin: "-35% 0px -35% 0px" });
     document.querySelectorAll("[data-guide]").forEach(function (el) { io.observe(el); });
     window.addEventListener("scroll", function () {
-      var de = document.documentElement;
-      if (window.innerHeight + window.scrollY >= de.scrollHeight - 4 && key !== "bye") api.say("bye");
+      if (window.innerHeight + window.scrollY >= root.scrollHeight - 4 && key !== "bye") api.say("bye");
     }, { passive: true });
     api.say("hero");
-  } catch (e) { document.documentElement.classList.remove("rl-dot-on"); }
+    if (calm) calmTimer = setInterval(function () { try { frame(performance.now()); } catch (e) { off(); } }, 500);
+  } catch (e) { off(); }
 })();
 </script>"""
 
 
 def guide_js():
-    import json
-    import re
-    # 去掉脚本里的注释再写进页面（中文注释会被算进字体子集，也白占体积）
+    # 去掉脚本里的注释再写进页面（中文注释会被算进字体子集，也白占体积）；数据在去注释之后再放进去
     js = re.sub(r"(?m)^\s*//[^\n]*\n|(?<=[;{}),])\s*//[^\n]*", "", GUIDE_JS)
-    dump = json.dumps(sprite_data(), ensure_ascii=False).replace("</", "<\\/")  # 原样写出非 ASCII 字，字体子集才看得到
+    dump = json.dumps(guide_data(), ensure_ascii=False).replace("</", "<\\/")
     return js.replace("__DATA__", dump)
