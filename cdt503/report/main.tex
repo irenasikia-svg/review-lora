@@ -127,7 +127,7 @@ of them were mixed (``good water heater, but the installation fee is outrageous'
 Our first schema (12 aspects) produced systematic confusion: a single ``Quality'' aspect mixed build quality, defects
 and authenticity, and the teacher kept inventing natural names such as ``texture'' or ``location''. We revised it to 16
 aspects whose names are the words people actually use, plus the disambiguation rules above. To check that the new
-schema is clearer, a \emph{second} model (Qwen3-14B) labelled the same 285 reviews independently, and we measured its
+schema is clearer, a \emph{second} model (Qwen3-14B~\cite{qwen3}) labelled the same 285 reviews independently, and we measured its
 agreement with the teacher. Aspect-F1 rose from 0.768 to 0.806 even though the number of categories grew from 12 to 16,
 and teacher format errors fell from 40 to 15 per 2{,}425.
 
@@ -137,7 +137,7 @@ LoRA~\cite{hu2022lora} freezes each pretrained weight matrix $W_0\in\mathbb{R}^{
 h = W_0 x + s\,B A x,
 \label{eq:lora}
 \end{equation}
-with $B\in\mathbb{R}^{d\times r}$, $A\in\mathbb{R}^{r\times k}$ and rank $r\ll\min(d,k)$. $B$ is initialised to zero so training starts from the base model. The original formulation uses $s=\alpha/r$,
+with $B\in\mathbb{R}^{d\times r}$, $A\in\mathbb{R}^{r\times k}$ and rank $r\ll\min(d,k)$. The original formulation uses $s=\alpha/r$,
 while MLX-LM~\cite{mlx2023,mlxlm} sets the scale $s$ directly (default 20). With $r=16$ on the attention and MLP projections
 of all 28 layers, only 17.4M of 1{,}720M parameters (1.01\%) are trained and the adapter is 70\,MB.
 
@@ -173,10 +173,10 @@ laptop, with validation loss computed and a checkpoint saved every 40 steps.
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{ll}
 \toprule
-Student & Qwen3-1.7B (bf16), thinking mode off \\
+Student & Qwen3-1.7B~\cite{qwen3} (bf16), thinking mode off \\
 LoRA & $r=16$, $s=20$, dropout 0.05, all 28 layers \\
-Optimiser & AdamW, constant LR $10^{-4}$ (tuned: $5{\times}10^{-5}$) \\
-Batch / steps & 8 / 480, gradient checkpointing \\
+Optimiser & AdamW~\cite{loshchilov2019adamw}, constant LR $10^{-4}$ (tuned: $5{\times}10^{-5}$) \\
+Batch / steps & 8 / 480, gradient checkpointing~\cite{chen2016checkpoint} \\
 Max sequence & 1{,}280 tokens; loss on answer tokens only \\
 Selection & lowest validation loss (checkpoint every 40 steps) \\
 \bottomrule
@@ -194,7 +194,7 @@ highest of the three, the three-seed mean is 0.801 (Table~\ref{tab:main}), and e
 0.056.
 
 \textbf{Few-shot prompting and cost.} Table~\ref{tab:cost} compares the alternatives on the validation split under
-identical conditions. Showing the base model the teacher's four worked examples raises aspect-F1 only from 0.538 to 0.594
+identical conditions. Showing the base model the teacher's four worked examples (few-shot prompting~\cite{brown2020fewshot}) raises aspect-F1 only from 0.538 to 0.594
 and leaves its 8.5\% invalid outputs unchanged, while LoRA reaches 0.802 with no invalid output. The teacher has
 17.5$\times$ more parameters than the student, but as a mixture-of-experts model it activates only 3.3B per token,
 1.9$\times$ the student's 1.74B. Its weights take 17.2\,GB versus 3.5\,GB (4.9$\times$, or 3.5$\times$ at peak during
@@ -379,8 +379,7 @@ flips, and aspect substitutions (human $\rightarrow$ student).}
 
 \textbf{Error analysis} (Figs.~\ref{fig:human} and~\ref{fig:errors}). The student's most common errors are missing Build \& material (e.g.\
 ``the colour runs badly after washing'' labelled only as Performance) and adding a spurious Authenticity aspect when a
-customer writes ``this is cheating consumers''. Rare
-aspects (Location, Packaging, Authenticity, $n\le4$) have unreliable per-aspect scores.
+customer writes ``this is cheating consumers''.
 
 \subsection{Interactive prototype}
 The Gradio~\cite{abid2019gradio} app (Fig.~\ref{fig:demo}) loads the base model \emph{once}. Setting $s=0$ in
@@ -394,8 +393,7 @@ A second section of the page turns the extractor into the merchant-facing summar
 uploaded reviews, it aggregates the per-review records into the positive share, the most praised and most criticised
 aspects, per-aspect counts with example opinions, a chart and a downloadable CSV. A batch of 150 reviews takes about
 2 minutes. On three built-in samples of 150 never-used reviews (hotel, tablet, fruit), the overall verdict agrees with
-the star rating on 93--96\% of reviews, and the positive share is within 4 points of the ratings' share. Because the
-dataset is balanced by design, the share itself says little about real products. The complaints are specific: Room \&
+the star rating on 93--96\% of reviews, and the positive share is within 4 points of the ratings' share. The complaints are specific: Room \&
 facilities (71 negative mentions) and Service (35) for the hotel, Defect (43) and Size \& weight (38) for the fruit.
 
 \begin{figure}[t]
@@ -419,7 +417,6 @@ out after one. We now save a checkpoint every 40 steps and always deploy the one
 \textbf{Ambiguous labels.} The largest single improvement came from the label definitions. The first schema's
 overlapping ``Quality'' category caused errors that no amount of training could fix. We learned to measure schema
 clarity with a second annotator before relabelling the whole dataset, and to pilot new rules on 48--96 reviews first.
-Human annotators also disagreed (0.644 before adjudication), so a trustworthy reference needed adjudication.
 
 \textbf{Memory and speed on a laptop.} Running the 17\,GB teacher together with the demo exhausted GPU memory (Metal
 out-of-memory), so heavy jobs are now scheduled one at a time and every long job is resumable. The richer v2 prompt
